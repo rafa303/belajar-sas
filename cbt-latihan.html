@@ -411,17 +411,22 @@
     </div>
   </div>
 
-  <!-- Modal Ujian Baru (Khusus Import Respon AI ChatGPT / Gemini) -->
+  <!-- Modal Ujian Baru (Via AI atau Kode Ujian Bareng) -->
   <div class="modal-backdrop" id="builderModal" hidden role="dialog" aria-modal="true" aria-labelledby="builderModalTitle">
     <div class="modal-box builder-modal-box" data-lenis-prevent>
       <div class="builder-modal-head">
         <div>
-          <h2 id="builderModalTitle">Ujian Baru via AI (ChatGPT / Gemini)</h2>
-          <p class="builder-subtitle">Semua jadwal, mapping materi, dan soal dibuat dari PDF kisi-kisi melalui respon AI, lalu disimpan otomatis ke perangkatmu.</p>
+          <h2 id="builderModalTitle">Ujian Baru &amp; Ujian Bareng</h2>
+          <p class="builder-subtitle">Buat ujian dari PDF kisi-kisi lewat AI (ChatGPT/Gemini), atau tambah &amp; bagikan ujian bareng teman pakai kode.</p>
         </div>
         <button type="button" class="tools-close-btn" id="btnCloseBuilder" aria-label="Tutup">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
+      </div>
+
+      <div class="builder-tabs" role="tablist">
+        <button type="button" class="builder-tab is-active" data-builder-tab="ai" role="tab" aria-selected="true">Via AI (ChatGPT / Gemini)</button>
+        <button type="button" class="builder-tab" data-builder-tab="code" role="tab" aria-selected="false">Ujian Bareng (Kode)</button>
       </div>
 
       <div class="builder-panel" id="builderPanelAi">
@@ -470,6 +475,35 @@
 
         <div class="builder-actions-row">
           <button type="button" class="btn-start builder-submit-full" id="btnImportSubmit">Tambah</button>
+        </div>
+      </div>
+
+      <!-- PANEL 2: UJIAN BARENG VIA KODE -->
+      <div class="builder-panel" id="builderPanelCode" hidden>
+        <div class="builder-section">
+          <div class="builder-section-head">
+            <h3>Gabung / Tambah Ujian dari Kode Teman</h3>
+          </div>
+          <p class="builder-code-desc">Punya kode ujian bareng dari teman yang sudah bikin soal? Tempel kodenya di bawah untuk langsung menambahkan jadwal, peta materi, dan bank soalnya ke perangkatmu.</p>
+          <textarea id="shareCodeInput" class="builder-textarea builder-code builder-fixed-json" placeholder="Tempel Kode Ujian Bareng di sini (contoh: CBT1....) " data-lenis-prevent></textarea>
+          <div id="codeImportStatus" class="builder-status" aria-live="polite"></div>
+          <button type="button" class="btn-start builder-submit-full" id="btnImportCode">Tambah dari Kode</button>
+        </div>
+
+        <div class="builder-section">
+          <div class="builder-section-head">
+            <h3>Bagikan Ujianmu ke Teman</h3>
+            <button type="button" class="btn-start btn-xs" id="btnGenerateShareCode">Buat Kode Ujian</button>
+          </div>
+          <p class="builder-code-desc">Sudah memasukkan ujian dari respon AI? Buat kode di bawah lalu kirim ke temanmu lewat WhatsApp agar mereka bisa ikut ujian bareng dengan jadwal &amp; soal yang sama persis.</p>
+          <div class="builder-prompt-wrap">
+            <div class="builder-prompt-head">
+              <span>Kode Ujian Bareng Milikmu</span>
+              <button type="button" class="btn-outline btn-xs" id="btnCopyShareCode" disabled>Salin Kode</button>
+            </div>
+            <textarea id="shareCodeOutput" class="builder-textarea builder-code builder-fixed-code" readonly placeholder="Klik 'Buat Kode Ujian' untuk menghasilkan kode..." data-lenis-prevent></textarea>
+          </div>
+          <div id="codeExportStatus" class="builder-status" aria-live="polite"></div>
         </div>
       </div>
     </div>

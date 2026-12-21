@@ -349,10 +349,71 @@ Aturan skema:
     };
   }
 
+  // ---------------- SHARE CODE (UJIAN BARENG) ----------------
+  function bytesToBase64Url(bytes) {
+    let bin = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function base64UrlToBytes(b64u) {
+    let b64 = b64u.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  async function encodeShareCode(payload) {
+    const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
+    if (typeof CompressionStream === 'function') {
+      const cs = new CompressionStream('gzip');
+      const writer = cs.writable.getWriter();
+      writer.write(jsonBytes);
+      writer.close();
+      const buf = await new Response(cs.readable).arrayBuffer();
+      return 'CBT1.' + bytesToBase64Url(new Uint8Array(buf));
+    }
+    return 'CBT0.' + bytesToBase64Url(jsonBytes);
+  }
+
+  async function decodeShareCode(rawCode) {
+    const clean = String(rawCode || '').trim();
+    if (!clean) throw new Error('Kode ujian masih kosong.');
+    if (clean.startsWith('{')) return JSON.parse(clean);
+
+    if (clean.startsWith('CBT1.')) {
+      if (typeof DecompressionStream !== 'function') {
+        throw new Error('Browser ini tidak mendukung dekompresi CBT1. Gunakan Chrome/Safari/Edge versi terbaru.');
+      }
+      const bytes = base64UrlToBytes(clean.slice(5));
+      const ds = new DecompressionStream('gzip');
+      const writer = ds.writable.getWriter();
+      writer.write(bytes);
+      writer.close();
+      const text = await new Response(ds.readable).text();
+      return JSON.parse(text);
+    }
+
+    if (clean.startsWith('CBT0.')) {
+      const bytes = base64UrlToBytes(clean.slice(5));
+      return JSON.parse(new TextDecoder().decode(bytes));
+    }
+
+    throw new Error('Format kode tidak dikenali. Pastikan kode diawali CBT1. atau CBT0.');
+  }
+
   // ---------------- MODAL UI ----------------
   const els = {
     modal: document.getElementById('builderModal'),
     btnClose: document.getElementById('btnCloseBuilder'),
+    tabs: () => document.querySelectorAll('[data-builder-tab]'),
+    panelAi: document.getElementById('builderPanelAi'),
+    panelCode: document.getElementById('builderPanelCode'),
     dropdown: document.getElementById('aiModeDropdown'),
     dropdownBtn: document.getElementById('aiModeDropdownBtn'),
     dropdownText: document.getElementById('aiModeDropdownText'),
@@ -361,10 +422,30 @@ Aturan skema:
     btnCopyPrompt: document.getElementById('btnCopyPrompt'),
     aiJsonInput: document.getElementById('aiJsonInput'),
     btnImportSubmit: document.getElementById('btnImportSubmit'),
-    aiPreviewStatus: document.getElementById('aiPreviewStatus')
+    aiPreviewStatus: document.getElementById('aiPreviewStatus'),
+    shareCodeInput: document.getElementById('shareCodeInput'),
+    btnImportCode: document.getElementById('btnImportCode'),
+    codeImportStatus: document.getElementById('codeImportStatus'),
+    btnGenerateShareCode: document.getElementById('btnGenerateShareCode'),
+    btnCopyShareCode: document.getElementById('btnCopyShareCode'),
+    shareCodeOutput: document.getElementById('shareCodeOutput'),
+    codeExportStatus: document.getElementById('codeExportStatus')
   };
 
   let currentMode = 'add_subjects';
+  let currentBuilderTab = 'ai';
+
+  function switchBuilderTab(tabName) {
+    currentBuilderTab = tabName === 'code' ? 'code' : 'ai';
+    els.tabs().forEach((btn) => {
+      const on = btn.dataset.builderTab === currentBuilderTab;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    if (els.panelAi) els.panelAi.hidden = currentBuilderTab !== 'ai';
+    if (els.panelCode) els.panelCode.hidden = currentBuilderTab !== 'code';
+    setDropdownOpen(false);
+  }
 
   function renderModeDropdown() {
     if (!els.dropdownMenu || !els.dropdownText) return;
@@ -400,12 +481,13 @@ Aturan skema:
     els.aiPromptPreview.value = buildAIPrompt(currentMode);
   }
 
-  function openModal() {
+  function openModal(tab = 'ai') {
     if (!els.modal) return;
     els.modal.hidden = false;
     setDropdownOpen(false);
     renderModeDropdown();
     refreshPromptPreview();
+    switchBuilderTab(tab);
   }
 
   function closeModal() {
@@ -420,6 +502,10 @@ Aturan skema:
     els.modal.addEventListener('click', (e) => {
       if (e.target === els.modal) closeModal();
       else if (els.dropdown && !els.dropdown.contains(e.target)) setDropdownOpen(false);
+    });
+
+    els.tabs().forEach((btn) => {
+      btn.addEventListener('click', () => switchBuilderTab(btn.dataset.builderTab));
     });
 
     els.dropdownBtn?.addEventListener('click', (e) => {
@@ -475,6 +561,78 @@ Aturan skema:
       } catch (err) {
         els.aiPreviewStatus.className = 'builder-status is-err';
         els.aiPreviewStatus.textContent = err.message;
+      }
+    });
+
+    // Ujian Bareng: Import dari Kode
+    els.btnImportCode?.addEventListener('click', async () => {
+      try {
+        const parsed = await decodeShareCode(els.shareCodeInput.value);
+        const validated = normalizeImportedPayload(parsed);
+        const totalSub = validated.subjects.length;
+        const totalTopics = validated.subjects.reduce((acc, s) => acc + (s.topics?.length || 0), 0);
+        const totalQ = Object.values(validated.questions).reduce((acc, arr) => acc + arr.length, 0);
+
+        if (!totalSub && !totalQ) {
+          throw new Error('Kode tidak berisi data mapel atau soal yang valid.');
+        }
+
+        validated.subjects.forEach((incoming) => {
+          const idx = window.SAS_SUBJECTS.findIndex((s) => s.id === incoming.id);
+          if (idx >= 0) window.SAS_SUBJECTS[idx] = incoming;
+          else window.SAS_SUBJECTS.push(incoming);
+        });
+        Object.entries(validated.questions).forEach(([subId, qList]) => {
+          if (qList.length) window.SAS_QUESTIONS[subId] = qList;
+        });
+
+        persistCurrentState(validated.meta || undefined);
+        els.codeImportStatus.className = 'builder-status is-ok';
+        els.codeImportStatus.innerHTML = `<strong>Berhasil bergabung!</strong> Ditambahkan <b>${totalSub}</b> mapel, <b>${totalTopics}</b> bab materi, dan <b>${totalQ}</b> soal ke perangkatmu.`;
+        els.shareCodeInput.value = '';
+      } catch (err) {
+        els.codeImportStatus.className = 'builder-status is-err';
+        els.codeImportStatus.textContent = err.message || 'Kode ujian tidak valid.';
+      }
+    });
+
+    // Ujian Bareng: Buat Kode dari Ujian Saat Ini
+    els.btnGenerateShareCode?.addEventListener('click', async () => {
+      try {
+        if (!window.SAS_SUBJECTS.length) {
+          throw new Error('Belum ada mapel untuk dibagikan. Tambahkan ujian via AI terlebih dahulu.');
+        }
+        const payload = {
+          meta: getCurrentMeta(),
+          subjects: window.SAS_SUBJECTS.map((s) => {
+            const copy = deepClone(s);
+            delete copy.questions;
+            return copy;
+          }),
+          questions: window.SAS_QUESTIONS
+        };
+        const code = await encodeShareCode(payload);
+        const totalQ = Object.values(window.SAS_QUESTIONS).reduce((acc, arr) => acc + (arr?.length || 0), 0);
+        els.shareCodeOutput.value = code;
+        els.btnCopyShareCode.disabled = false;
+        els.codeExportStatus.className = 'builder-status is-ok';
+        els.codeExportStatus.innerHTML = `<strong>Kode siap dibagikan!</strong> Berisi <b>${window.SAS_SUBJECTS.length}</b> mapel &amp; <b>${totalQ}</b> soal. Klik <b>Salin Kode</b> lalu kirim ke temanmu.`;
+      } catch (err) {
+        els.codeExportStatus.className = 'builder-status is-err';
+        els.codeExportStatus.textContent = err.message;
+      }
+    });
+
+    els.btnCopyShareCode?.addEventListener('click', async () => {
+      if (!els.shareCodeOutput.value) return;
+      try {
+        await navigator.clipboard.writeText(els.shareCodeOutput.value);
+        const orig = els.btnCopyShareCode.textContent;
+        els.btnCopyShareCode.textContent = 'Tersalin!';
+        setTimeout(() => { els.btnCopyShareCode.textContent = orig; }, 1800);
+      } catch {
+        els.shareCodeOutput.select();
+        document.execCommand('copy');
       }
     });
   }

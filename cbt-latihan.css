@@ -2844,6 +2844,20 @@ body[data-view="exam"] .app-shell {
   overflow-y: auto;
 }
 
+.builder-fixed-code {
+  height: 92px;
+  resize: none;
+  overflow-y: auto;
+  word-break: break-all;
+}
+
+.builder-code-desc {
+  margin: 0 !important;
+  font-size: 13px !important;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
 .builder-submit-full {
   width: 100%;
   padding: 13px 20px !important;
