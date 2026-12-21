@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "/cbt-latihan.html" },
+    { "source": "/ujian", "destination": "/cbt-latihan.html" },
+    { "source": "/analisis", "destination": "/cbt-latihan.html" },
+    { "source": "/modul", "destination": "/cbt-latihan.html" }
+  ]
+}
