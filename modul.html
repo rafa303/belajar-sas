@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Modul Belajar & Latihan SAS · SMA Progresif Bumi Shalawat</title>
+  <link rel="icon" href="./logo-sekolah.png">
+  <link rel="stylesheet" href="./Jadwal%20Ujian%20Saya%20%C2%B7%20SAS%20Ganjil_files/fonts.css">
+  <link rel="stylesheet" href="./modul.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand-link" href="/ujian">
+        <img src="./logo-sekolah.png" alt="Logo SMA Progresif Bumi Shalawat" width="38" height="38">
+        <span>
+          <strong>Modul Belajar &amp; Latihan SAS</strong>
+          <small id="modulBrandSub">SMA Progresif Bumi Shalawat</small>
+        </span>
+      </a>
+      <div class="topbar-actions">
+        <button type="button" class="soft-btn" id="btnModulProfile" title="Ganti atau edit profil lokal">Profil</button>
+        <a class="nav-pill" href="/ujian">Simulasi Ujian CBT</a>
+        <button type="button" class="soft-btn" id="printBtn">Cetak / Simpan PDF</button>
+        <button type="button" class="danger-btn" id="resetBtn">Reset Progres</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-inner">
+      <div class="eyebrow">Modul Belajar Mandiri SAS Ganjil · TA 2026/2027</div>
+      <h1 id="heroTitle">Ekonomi · Kelas XI</h1>
+      <p>Pelajari peta materi dari dasar, cek pemetaan kisi-kisi, kerjakan latihan soal dengan pemeriksaan instan, dan pahami pembahasannya.</p>
+      <div class="hero-meta" id="heroMeta">
+        <span>330 total soal (9 mapel)</span>
+        <span id="heroSubjectCount">40 soal mapel aktif</span>
+        <span id="heroFormat">90 menit · 35 soal + 5 uraian</span>
+      </div>
+    </div>
+  </section>
+
+  <main class="app">
+    <div class="subject-switch" id="subjectSwitch" role="tablist" aria-label="Pilih mata pelajaran"></div>
+
+    <nav class="tabs" id="mainTabs" role="tablist" aria-label="Navigasi modul">
+      <button type="button" class="tab-btn active" data-tab="quiz" role="tab" aria-selected="true">Latihan Soal</button>
+      <button type="button" class="tab-btn" data-tab="materials" role="tab" aria-selected="false">Peta Materi &amp; Penjelasan</button>
+      <button type="button" class="tab-btn" data-tab="mapping" role="tab" aria-selected="false">Pemetaan Soal &amp; Kisi-kisi</button>
+      <button type="button" class="tab-btn" data-tab="method" role="tab" aria-selected="false">Panduan Belajar &amp; Level Kognitif</button>
+    </nav>
+
+    <section class="stats" id="stats">
+      <div class="stat"><strong id="statTotal">40</strong><span>Total soal mapel</span></div>
+      <div class="stat"><strong id="statAnswered">0</strong><span>Soal sudah dijawab</span></div>
+      <div class="stat"><strong id="statChecked">0</strong><span>Soal sudah diperiksa</span></div>
+      <div class="stat">
+        <strong id="statAccuracy">—</strong>
+        <span>Akurasi soal objektif</span>
+        <div class="progressbar"><span id="accuracyBar"></span></div>
+      </div>
+    </section>
+
+    <section id="view-quiz">
+      <div class="panel">
+        <div class="section-head">
+          <div>
+            <h2 id="quizTitle">Latihan Ekonomi</h2>
+            <p>Pilih jawaban, klik <b>Periksa Jawaban</b>, lalu pelajari pembahasan lengkapnya.</p>
+          </div>
+          <div class="quiz-head-right">
+            <div class="view-mode-switch" role="group" aria-label="Mode tampilan soal">
+              <button type="button" class="mode-btn active" data-mode="single">Per Soal</button>
+              <button type="button" class="mode-btn" data-mode="list">Semua Soal</button>
+            </div>
+            <div class="small" id="visibleCount">40 soal</div>
+          </div>
+        </div>
+        <div class="filters">
+          <input class="field" id="searchInput" type="search" placeholder="Cari kata dalam soal, pembahasan, atau materi...">
+          <select class="field" id="levelFilter">
+            <option value="">Semua level kognitif</option>
+            <option>C1</option><option>C2</option><option>C3</option><option>C4</option><option>C5</option><option>C6</option>
+          </select>
+          <select class="field" id="typeFilter">
+            <option value="">Semua bentuk soal</option>
+            <option value="pg">Pilihan Ganda Tunggal</option>
+            <option value="pgk">Pilihan Ganda Kompleks</option>
+            <option value="essay">Uraian</option>
+          </select>
+          <select class="field" id="markFilter">
+            <option value="">Semua status</option>
+            <option value="marked">Ditandai untuk diulang</option>
+            <option value="unchecked">Belum diperiksa</option>
+          </select>
+        </div>
+      </div>
+      <div id="singleNavWrap" class="single-nav-wrap hidden">
+        <div class="single-nav-pills" id="singleNavPills"></div>
+      </div>
+      <div id="questionList"></div>
+      <div id="singleFooterNav" class="single-footer-nav hidden">
+        <button type="button" class="action-btn" id="btnSinglePrev">← Soal Sebelumnya</button>
+        <span class="small" id="singlePosLabel">Soal 1 dari 40</span>
+        <button type="button" class="primary-btn" id="btnSingleNext">Soal Berikutnya →</button>
+      </div>
+    </section>
+
+    <section id="view-materials" class="hidden">
+      <div class="panel">
+        <div class="section-head">
+          <div>
+            <h2 id="materialsTitle">Peta Materi Ekonomi</h2>
+            <p>Penjelasan konsep dasar, pembagian ruang lingkup, rumus/pola utama, contoh penerapan, dan tips ujian.</p>
+          </div>
+        </div>
+        <div id="materialsList" class="guide-grid"></div>
+      </div>
+    </section>
+
+    <section id="view-mapping" class="hidden">
+      <div class="panel">
+        <div class="section-head">
+          <div>
+            <h2 id="mappingTitle">Pemetaan Soal Ekonomi</h2>
+            <p>Daftar nomor soal, level kognitif, bentuk soal, dan ringkasan topik yang diujikan.</p>
+          </div>
+        </div>
+        <div class="mapping-wrap">
+          <table class="mapping">
+            <thead>
+              <tr><th>No.</th><th>Level</th><th>Bentuk Soal</th><th>Cuplikan Pertanyaan / Fokus</th></tr>
+            </thead>
+            <tbody id="mappingBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-method" class="hidden">
+      <div class="panel">
+        <div class="section-head">
+          <div>
+            <h2>Panduan Belajar &amp; Level Kognitif</h2>
+            <p>Gunakan urutan belajar yang membuatmu memahami konsep, bukan sekadar menghafal kunci.</p>
+          </div>
+        </div>
+        <div class="notice"><b>Catatan:</b> Modul ini menghimpun seluruh bank soal latihan yang disusun dari kisi-kisi resmi SAS Ganjil 2026/2027.</div>
+        <h3>Arti Level Kognitif</h3>
+        <div class="method-grid">
+          <div class="method"><b>C1 · Mengingat</b><p>Mengenali istilah, tokoh, tahun, definisi, atau fakta dasar.</p></div>
+          <div class="method"><b>C2 · Memahami</b><p>Menjelaskan makna, konsep, atau mengidentifikasi informasi tersurat.</p></div>
+          <div class="method"><b>C3 · Menerapkan</b><p>Menjalankan rumus atau kaidah kebahasaan pada kasus baru.</p></div>
+          <div class="method"><b>C4 · Menganalisis</b><p>Membandingkan data, menemukan hubungan sebab-akibat, atau asumsi tersirat.</p></div>
+          <div class="method"><b>C5 · Mengevaluasi</b><p>Menilai kekuatan bukti, ketepatan kesimpulan, atau kredibilitas sumber.</p></div>
+          <div class="method"><b>C6 · Mencipta</b><p>Menyusun sintesis gagasan, kebijakan, atau argumentasi baru yang logis.</p></div>
+        </div>
+        <h3 style="margin-top:22px">Saran Pembagian Waktu 90 Menit (Saat Ujian CBT)</h3>
+        <p class="small-body">Alokasikan sekitar 30–35 menit untuk 25 pilihan ganda tunggal, 20–25 menit untuk 10 pilihan ganda kompleks, 25–30 menit untuk 5 uraian, dan sisakan 5 menit untuk memeriksa jawaban.</p>
+        <div class="notice"><b>Tips Cepat:</b> Pada <b>Ekonomi</b>, bedakan penyebut TPAK (penduduk usia kerja) dan TPT (angkatan kerja). Pada <b>Bahasa Indonesia</b>, bedakan fakta, opini, asumsi, dan bukti empiris. Pada <b>Bahasa Arab</b>, cek tanda jazm fi'il syarat &amp; syarat maf'ul.</div>
+      </div>
+    </section>
+
+    <div class="footer" id="modulFooter">Modul Belajar Mandiri SAS Ganjil · SMA Progresif Bumi Shalawat</div>
+  </main>
+
+  <script src="./bank-soal.js" defer></script>
+  <script src="./soal/ekonomi.js" defer></script>
+  <script src="./soal/bahasa-indonesia.js" defer></script>
+  <script src="./soal/sejarah-peminatan.js" defer></script>
+  <script src="./soal/bahasa-inggris.js" defer></script>
+  <script src="./soal/sosiologi.js" defer></script>
+  <script src="./soal/bahasa-jawa.js" defer></script>
+  <script src="./soal/sejarah.js" defer></script>
+  <script src="./soal/bahasa-arab.js" defer></script>
+  <script src="./soal/ppkn.js" defer></script>
+  <script src="./profile.js" defer></script>
+  <script src="./modul.js" defer></script>
+</body>
+</html>

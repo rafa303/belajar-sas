@@ -1,0 +1,493 @@
+(() => {
+  const SP = window.SASProfile;
+  const getKey = (base) => (SP ? SP.getStorageKey(base) : base);
+  const CUSTOM_DATA_KEY = getKey('sas_custom_data_v1');
+
+  const DEFAULT_META = {
+    brandTitle: 'Ujian CBT · Persiapan Ujian',
+    title: 'Persiapan Ujian',
+    subtitle: 'Tambahkan jadwal, peta materi, dan bank soalmu dari PDF kisi-kisi melalui tombol Ujian Baru.',
+    scheduleRange: 'Belum diatur'
+  };
+
+  const AI_MODES = [
+    {
+      id: 'add_subjects',
+      label: '1. Tambah Mapel Baru'
+    },
+    {
+      id: 'replace_all',
+      label: '2. Ganti Semua Jadwal & Mapel'
+    },
+    {
+      id: 'update_subject_content',
+      label: '3. Update Materi & Soal Mapel'
+    }
+  ];
+
+  function deepClone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function slugify(text) {
+    return String(text || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || ('mapel-' + Date.now().toString(36));
+  }
+
+  // Mulai kosong dari awal — seluruh mapel, jadwal, dan soal diisi dari respon AI (localStorage)
+  const DEFAULT_SUBJECTS = [];
+  const DEFAULT_QUESTIONS = {};
+
+  if (!window.SAS_SUBJECTS) window.SAS_SUBJECTS = [];
+  if (!window.SAS_QUESTIONS) window.SAS_QUESTIONS = {};
+
+  function getStoredData() {
+    return loadJson(CUSTOM_DATA_KEY, null);
+  }
+
+  function getCurrentMeta() {
+    const stored = getStoredData();
+    return { ...DEFAULT_META, ...(stored && stored.meta ? stored.meta : {}) };
+  }
+
+  function applyDataToGlobals(data) {
+    const sourceSubjects = Array.isArray(data?.subjects) ? data.subjects : deepClone(DEFAULT_SUBJECTS);
+    const sourceQuestions = data?.questions && typeof data.questions === 'object' ? data.questions : deepClone(DEFAULT_QUESTIONS);
+
+    window.SAS_SUBJECTS.length = 0;
+    sourceSubjects.forEach((s) => window.SAS_SUBJECTS.push(deepClone(s)));
+
+    Object.keys(window.SAS_QUESTIONS).forEach((k) => delete window.SAS_QUESTIONS[k]);
+    Object.keys(sourceQuestions).forEach((k) => {
+      window.SAS_QUESTIONS[k] = deepClone(sourceQuestions[k]);
+    });
+
+    window.SAS_SUBJECTS.forEach((s) => {
+      if (Array.isArray(window.SAS_QUESTIONS[s.id])) {
+        s.questions = window.SAS_QUESTIONS[s.id];
+      } else if (Array.isArray(s.questions)) {
+        window.SAS_QUESTIONS[s.id] = deepClone(s.questions);
+      } else {
+        s.questions = [];
+        window.SAS_QUESTIONS[s.id] = [];
+      }
+    });
+  }
+
+  function persistCurrentState(metaOverride) {
+    const meta = { ...getCurrentMeta(), ...(metaOverride || {}) };
+    const cleanSubjects = window.SAS_SUBJECTS.map((s) => {
+      const copy = deepClone(s);
+      delete copy.questions;
+      return copy;
+    });
+    const cleanQuestions = {};
+    window.SAS_SUBJECTS.forEach((s) => {
+      cleanQuestions[s.id] = deepClone(window.SAS_QUESTIONS[s.id] || s.questions || []);
+    });
+    const ok = saveJson(CUSTOM_DATA_KEY, {
+      updatedAt: Date.now(),
+      meta,
+      subjects: cleanSubjects,
+      questions: cleanQuestions
+    });
+    applyDataToGlobals({ meta, subjects: cleanSubjects, questions: cleanQuestions });
+    if (typeof window.onSASDataChanged === 'function') window.onSASDataChanged(meta);
+    return ok;
+  }
+
+  // Boot: apply localStorage override if present
+  const initialStored = getStoredData();
+  if (initialStored) {
+    applyDataToGlobals(initialStored);
+  }
+
+  // ---------------- AI PROMPT GENERATOR ----------------
+  function buildAIPrompt(mode) {
+    const modeInstruction = mode === 'replace_all'
+      ? 'Susun ulang SELURUH jadwal ujian, peta materi, dan bank soal untuk semua mapel dari PDF kisi-kisi yang saya lampirkan.'
+      : mode === 'update_subject_content'
+        ? 'Perbarui peta materi (topics) dan bank soal (questions) untuk mapel pada PDF kisi-kisi yang saya lampirkan.'
+        : 'Tambahkan mapel baru lengkap dengan jadwal, peta materi, dan bank soal berdasarkan PDF kisi-kisi yang saya lampirkan.';
+
+    return `Bantu aku susun data CBT & modul belajar lengkap dari PDF kisi-kisi serta PDF/buku/materi tambahan apa pun yang aku lampirkan (dan jadwal ujian jika ada), menggunakan model Thinking / High Reasoning agar 100% akurat.
+
+TUGAS UTAMA:
+${modeInstruction}
+
+SYARAT KUALITAS MATERI & SOAL (WAJIB):
+1. Rujukan Utama & Sumber Terpercaya:
+   - Wajib menggunakan seluruh PDF kisi-kisi, buku paket, modul, atau materi lain yang saya lampirkan sebagai rujukan utama.
+   - Padukan dengan sumber akademik/kurikulum yang terpercaya (Kurikulum Merdeka / Kemendikbudristek / buku teks resmi SMA), dan sesuaikan otomatis dengan jenjang kelasnya (bisa untuk Kelas X, XI, maupun XII sesuai lampiran).
+2. Ikuti PERSIS isi PDF kisi-kisi: ruang lingkup materi, indikator/deskripsi soal, komposisi bentuk soal (PG tunggal, PG kompleks, Uraian), dan level kognitif (C2–C6) sesuai nomor soal pada kisi-kisi asli. (Soalnya orisinal berdasarkan indikator, bukan klaim bocoran).
+3. Pilihan Ganda Tunggal (\`pg\`) MAUPUN Pilihan Ganda Kompleks (\`pgk\`) WAJIB memiliki TEPAT 5 pilihan jawaban (A–E).
+4. Petakan materi & submateri secara menyeluruh seperti menjelaskan ke orang yang BELUM PERNAH belajar materi ini dari nol:
+   - Jelaskan konsep dasar & pembagian ruang lingkupnya.
+   - Untuk setiap rumus, jelaskan arti setiap huruf/variabel di \`points\` dengan format:
+     \`"<strong>Arti Huruf NamaRumus:</strong> <em>Y</em> = ..., <em>C</em> = ..."\`
+   - Di array \`formulas\`, pisahkan setiap kelompok rumus menjadi 1 elemen string tersendiri agar website merendernya menjadi kotak rumus terpisah. Gunakan \`\\n\` untuk baris baru dan tulis jembatan keledainya persis dengan format:
+     \`"Rumus: Y = C + I + G + (X − M)\\n↳ Hafalan (Y = C-I-G-X-M): \\"Yang Cuan Investasi, Grosir (eXpor − Modal)\\""\`
+     (Kata-kata hafalan WAJIB pakai kata umum, sesuai huruf awal variabel rumus, dan nyambung dengan konteks mapelnya).
+   - Sertakan contoh penerapan langkah demi langkah + tips ujian.
+5. Aturan Jadwal Ujian (WAJIB):
+   - Setiap 1 hari ujian terdiri dari 2 sesi (umumnya Sesi 1 \`07.30–09.00\` dan Sesi 2 \`09.30–11.00\`; khusus Sabtu 26 Des: Sesi 1 \`08.00–09.30\` dan Sesi 2 \`09.30–10.30\`).
+   - Rentang tanggal jadwal ujian adalah **21–31 Desember 2026** (kecuali jika saya melampirkan jadwal berbeda):
+     • Sen, 21 Des: Sesi 1 Ekonomi (07.30–09.00) | Sesi 2 Bahasa Indonesia (09.30–11.00)
+     • Sel, 22 Des: Sesi 1 Olahraga (07.30–09.00) | Sesi 2 Bahasa Inggris (09.30–11.00)
+     • Rab, 23 Des: Sesi 1 Matematika Wajib (07.30–09.00) | Sesi 2 Bahasa Arab (09.30–11.00)
+     • Kam, 24 Des: Sesi 1 Fisika (07.30–09.00) | Sesi 2 Sejarah (09.30–11.00)
+     • Jum, 25 Des: Libur Hari Raya Natal (tidak ada ujian)
+     • Sab, 26 Des: Sesi 1 Bahasa Jawa (08.00–09.30) | Sesi 2 Pendidikan Pancasila dan Kewarganegaraan (09.30–10.30)
+     • Sen, 28 Des: Sesi 1 Seni Budaya (07.30–09.00) | Sesi 2 Sejarah Peminatan (World History) (09.30–11.00)
+     • Sel, 29 Des: Sesi 1 Sosiologi (07.30–09.00) | Sesi 2 Remidi (09.30–11.00)
+     • Rab, 30 Des: Sesi 1 Try out (07.30–09.00) | Sesi 2 Try out (09.30–11.00)
+     • Kam, 31 Des: Sesi 1 Praktik ujian olahraga (07.30–09.00) | Sesi 2 Pisa/sc (09.30–11.00)
+6. Untuk SETIAP soal, tulis pembahasan (\`explanation\`) yang FULL MENYELURUH:
+   - Konsep dasar & istilah yang dipakai
+   - Rumus dari awal, identifikasi variabel dari soal, dan substitusi angkanya
+   - Langkah berpikir sampai ketemu jawaban akhir, serta alasan mengapa pilihan benar tepat dan pilihan lain salah (dari A sampai E).
+
+FORMAT OUTPUT WAJIB (HANYA 1 BLOK JSON VALID AGAR DITERIMA WEB CBT):
+Keluarkan HANYA 1 blok \`\`\`json ... \`\`\` tanpa teks apa pun di luar blok JSON, dengan struktur persis seperti ini:
+
+{
+  "meta": {
+    "brandTitle": "Ujian CBT · SAS Ganjil",
+    "title": "Persiapan SAS Ganjil",
+    "subtitle": "Simulasi CBT lengkap sesuai kisi-kisi dengan timer, peta materi, dan pembahasan menyeluruh.",
+    "scheduleRange": "21–26 Des"
+  },
+  "subjects": [
+    {
+      "id": "ekonomi",
+      "title": "Ekonomi",
+      "date": "2026-12-21",
+      "dayLabel": "Senin, 21 Desember",
+      "session": "Sesi 1 · 07.30–09.00",
+      "timeStart": "07.30",
+      "durationMinutes": 90,
+      "officialFormat": "90 menit · 25 PG + 10 PGK + 5 uraian",
+      "topics": [
+        {
+          "title": "Bab 1: Ruang Lingkup sesuai Kisi-Kisi",
+          "subtopics": [
+            {
+              "name": "Nama Submateri 1.1",
+              "summary": "Penjelasan konsep dasar dari nol agar pemula langsung paham.",
+              "points": [
+                "<strong>Arti Variabel / Konsep:</strong> Jelaskan tiap huruf rumus atau klasifikasi materi secara rinci."
+              ],
+              "formulas": [
+                "Rumus: Y = C + I + G + (X − M)\\n↳ Hafalan: 'Yang Cuan Investasi, Grosir (eXpor − Modal)'"
+              ],
+              "example": "Contoh soal beserta substitusi angka dan langkah penyelesaian dari awal.",
+              "tip": "Tips jitu menaklukkan indikator soal ini saat ujian."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "questions": {
+    "ekonomi": [
+      {
+        "type": "pg",
+        "topic": "Nama Bab / Submateri",
+        "level": "C4",
+        "indicator": "Indikator soal sesuai kisi-kisi",
+        "stem": "Teks soal pilihan ganda tunggal...",
+        "options": ["Opsi A", "Opsi B", "Opsi C", "Opsi D", "Opsi E"],
+        "answer": 0,
+        "hafalan": "Jembatan keledai / rumus cepat terkait soal ini",
+        "explanation": "Pembahasan full menyeluruh dari nol: konsep dasar, rumus, variabel diketahui, substitusi angka, hasil akhir, dan alasan tiap opsi benar/salah."
+      },
+      {
+        "type": "pgk",
+        "topic": "Nama Bab / Submateri",
+        "level": "C4",
+        "indicator": "Indikator soal sesuai kisi-kisi",
+        "stem": "Teks soal pilihan ganda kompleks (pilih lebih dari 1 jawaban benar)...",
+        "options": ["Opsi A", "Opsi B", "Opsi C", "Opsi D", "Opsi E"],
+        "answers": [0, 2],
+        "explanation": "Pembahasan lengkap mengapa opsi A & C benar dan opsi B, D, E salah."
+      },
+      {
+        "type": "uraian",
+        "topic": "Nama Bab / Submateri",
+        "level": "C5",
+        "indicator": "Indikator soal uraian sesuai kisi-kisi",
+        "stem": "Pertanyaan uraian...",
+        "rubric": "Poin kunci jawaban & rubrik penilaian.",
+        "explanation": "Contoh jawaban ideal langkah demi langkah dari awal."
+      }
+    ]
+  }
+}
+
+Aturan skema:
+- \`answer\` (untuk \`pg\`) dan \`answers\` (untuk \`pgk\`) memakai index 0-based (0 = opsi pertama).
+- Key di \`questions\` harus sama persis dengan \`id\` di \`subjects\`.
+- Jika tidak perlu mengubah header utama web, \`meta\` boleh dihilangkan.`;
+  }
+
+  function extractJsonFromText(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text) throw new Error('Teks JSON masih kosong. Tempel respon dari ChatGPT / Gemini terlebih dahulu.');
+    const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    const candidate = fenceMatch ? fenceMatch[1].trim() : text;
+    try {
+      return JSON.parse(candidate);
+    } catch (e) {
+      const firstBrace = candidate.indexOf('{');
+      const lastBrace = candidate.lastIndexOf('}');
+      if (firstBrace !== -1 && lastBrace > firstBrace) {
+        return JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
+      }
+      throw new Error('Format JSON tidak valid: ' + e.message);
+    }
+  }
+
+  function normalizeImportedPayload(parsed) {
+    if (!parsed || typeof parsed !== 'object') {
+      throw new Error('Root JSON harus berupa object { ... }.');
+    }
+    const subjects = Array.isArray(parsed.subjects) ? parsed.subjects : [];
+    const questions = parsed.questions && typeof parsed.questions === 'object' ? parsed.questions : {};
+
+    const normalizedSubjects = subjects.map((s, idx) => {
+      const id = slugify(s.id || s.title || `mapel-${idx + 1}`);
+      const qs = Array.isArray(questions[id])
+        ? questions[id]
+        : (Array.isArray(questions[s.id]) ? questions[s.id] : (Array.isArray(s.questions) ? s.questions : []));
+      const pgCount = qs.filter((q) => q.type !== 'uraian').length;
+      const essayCount = qs.filter((q) => q.type === 'uraian').length;
+      const dur = Number(s.durationMinutes) > 0 ? Number(s.durationMinutes) : 90;
+
+      return {
+        id,
+        title: String(s.title || `Mata Pelajaran ${idx + 1}`).trim(),
+        date: String(s.date || new Date().toISOString().slice(0, 10)).trim(),
+        dayLabel: String(s.dayLabel || 'Jadwal Ujian').trim(),
+        session: String(s.session || 'Sesi 1 · 07.30–09.00').trim(),
+        timeStart: String(s.timeStart || '07.30').trim(),
+        durationMinutes: dur,
+        officialFormat: String(s.officialFormat || `${dur} menit · ${pgCount} soal${essayCount ? ` + ${essayCount} uraian` : ''}`).trim(),
+        topics: Array.isArray(s.topics) ? s.topics.map((t, tIdx) => ({
+          title: String(t.title || `Bab ${tIdx + 1}`).trim(),
+          subtopics: Array.isArray(t.subtopics) ? t.subtopics.map((st, stIdx) => ({
+            name: String(st.name || `Subtopik ${stIdx + 1}`).trim(),
+            summary: String(st.summary || '').trim(),
+            points: Array.isArray(st.points) ? st.points.map(String) : [],
+            formulas: Array.isArray(st.formulas) ? st.formulas.map(String) : [],
+            example: String(st.example || '').trim(),
+            tip: String(st.tip || '').trim()
+          })) : []
+        })) : []
+      };
+    });
+
+    const normalizedQuestions = {};
+    const normalizeQList = (list) => (Array.isArray(list) ? list.map((q) => {
+      const type = q.type === 'uraian' || q.type === 'pgk' ? q.type : 'pg';
+      const base = {
+        type,
+        topic: String(q.topic || '').trim(),
+        stem: String(q.stem || '').trim(),
+        explanation: String(q.explanation || '').trim()
+      };
+      if (q.level) base.level = String(q.level).trim();
+      if (q.indicator) base.indicator = String(q.indicator).trim();
+      if (q.hafalan) base.hafalan = String(q.hafalan).trim();
+      if (type === 'uraian') {
+        base.rubric = String(q.rubric || '').trim();
+      } else if (type === 'pgk') {
+        base.options = Array.isArray(q.options) ? q.options.map(String) : ['Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', 'Opsi E'];
+        base.answers = Array.isArray(q.answers) ? q.answers.map(Number) : [0];
+      } else {
+        base.options = Array.isArray(q.options) ? q.options.map(String) : ['Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', 'Opsi E'];
+        base.answer = Number.isInteger(q.answer) ? q.answer : (Number(q.answer) || 0);
+      }
+      return base;
+    }) : []);
+
+    normalizedSubjects.forEach((s) => {
+      const rawQ = questions[s.id] || (subjects.find((x) => slugify(x.id || x.title) === s.id)?.questions) || [];
+      normalizedQuestions[s.id] = normalizeQList(rawQ);
+    });
+
+    Object.keys(questions).forEach((k) => {
+      const normKey = slugify(k);
+      if (!normalizedQuestions[normKey]) {
+        normalizedQuestions[normKey] = normalizeQList(questions[k]);
+      }
+    });
+
+    return {
+      meta: parsed.meta && typeof parsed.meta === 'object' ? parsed.meta : null,
+      subjects: normalizedSubjects,
+      questions: normalizedQuestions
+    };
+  }
+
+  // ---------------- MODAL UI ----------------
+  const els = {
+    modal: document.getElementById('builderModal'),
+    btnClose: document.getElementById('btnCloseBuilder'),
+    dropdown: document.getElementById('aiModeDropdown'),
+    dropdownBtn: document.getElementById('aiModeDropdownBtn'),
+    dropdownText: document.getElementById('aiModeDropdownText'),
+    dropdownMenu: document.getElementById('aiModeDropdownMenu'),
+    aiPromptPreview: document.getElementById('aiPromptPreview'),
+    btnCopyPrompt: document.getElementById('btnCopyPrompt'),
+    aiJsonInput: document.getElementById('aiJsonInput'),
+    btnImportSubmit: document.getElementById('btnImportSubmit'),
+    aiPreviewStatus: document.getElementById('aiPreviewStatus')
+  };
+
+  let currentMode = 'add_subjects';
+
+  function renderModeDropdown() {
+    if (!els.dropdownMenu || !els.dropdownText) return;
+    const active = AI_MODES.find((m) => m.id === currentMode) || AI_MODES[0];
+    els.dropdownText.textContent = active.label;
+    els.dropdownMenu.innerHTML = '';
+    AI_MODES.forEach((m) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      const isSelected = m.id === currentMode;
+      item.className = `custom-dropdown-item${isSelected ? ' is-selected' : ''}`;
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', String(isSelected));
+      item.innerHTML = `<span>${m.label}</span>${isSelected ? '<span aria-hidden="true">✓</span>' : ''}`;
+      item.addEventListener('click', () => {
+        currentMode = m.id;
+        setDropdownOpen(false);
+        renderModeDropdown();
+        refreshPromptPreview();
+      });
+      els.dropdownMenu.appendChild(item);
+    });
+  }
+
+  function setDropdownOpen(open) {
+    if (!els.dropdownMenu || !els.dropdownBtn) return;
+    els.dropdownMenu.hidden = !open;
+    els.dropdownBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  function refreshPromptPreview() {
+    if (!els.aiPromptPreview) return;
+    els.aiPromptPreview.value = buildAIPrompt(currentMode);
+  }
+
+  function openModal() {
+    if (!els.modal) return;
+    els.modal.hidden = false;
+    setDropdownOpen(false);
+    renderModeDropdown();
+    refreshPromptPreview();
+  }
+
+  function closeModal() {
+    if (els.modal) els.modal.hidden = true;
+    setDropdownOpen(false);
+  }
+
+  function bindEvents() {
+    if (!els.modal) return;
+
+    els.btnClose?.addEventListener('click', closeModal);
+    els.modal.addEventListener('click', (e) => {
+      if (e.target === els.modal) closeModal();
+      else if (els.dropdown && !els.dropdown.contains(e.target)) setDropdownOpen(false);
+    });
+
+    els.dropdownBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setDropdownOpen(els.dropdownMenu.hidden);
+    });
+
+    els.btnCopyPrompt?.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(els.aiPromptPreview.value);
+        const orig = els.btnCopyPrompt.textContent;
+        els.btnCopyPrompt.textContent = 'Tersalin!';
+        setTimeout(() => { els.btnCopyPrompt.textContent = orig; }, 1800);
+      } catch {
+        els.aiPromptPreview.select();
+        document.execCommand('copy');
+      }
+    });
+
+    els.btnImportSubmit?.addEventListener('click', () => {
+      try {
+        const parsed = extractJsonFromText(els.aiJsonInput.value);
+        const validated = normalizeImportedPayload(parsed);
+        const totalSub = validated.subjects.length;
+        const totalTopics = validated.subjects.reduce((acc, s) => acc + (s.topics?.length || 0), 0);
+        const totalQ = Object.values(validated.questions).reduce((acc, arr) => acc + arr.length, 0);
+
+        if (currentMode === 'replace_all') {
+          if (!totalSub) {
+            throw new Error('Untuk mode Ganti Semua, JSON harus berisi minimal 1 mapel di dalam "subjects".');
+          }
+          window.SAS_SUBJECTS.length = 0;
+          validated.subjects.forEach((s) => window.SAS_SUBJECTS.push(s));
+          Object.keys(window.SAS_QUESTIONS).forEach((k) => delete window.SAS_QUESTIONS[k]);
+          Object.entries(validated.questions).forEach(([subId, qList]) => {
+            window.SAS_QUESTIONS[subId] = qList;
+          });
+        } else {
+          validated.subjects.forEach((incoming) => {
+            const idx = window.SAS_SUBJECTS.findIndex((s) => s.id === incoming.id);
+            if (idx >= 0) window.SAS_SUBJECTS[idx] = incoming;
+            else window.SAS_SUBJECTS.push(incoming);
+          });
+          Object.entries(validated.questions).forEach(([subId, qList]) => {
+            if (qList.length) window.SAS_QUESTIONS[subId] = qList;
+          });
+        }
+
+        persistCurrentState(validated.meta || undefined);
+        els.aiPreviewStatus.className = 'builder-status is-ok';
+        els.aiPreviewStatus.innerHTML = `<strong>Berhasil disimpan!</strong> (${totalSub} mapel, ${totalTopics} bab materi, ${totalQ} soal tersimpan ke localStorage).`;
+        els.aiJsonInput.value = '';
+      } catch (err) {
+        els.aiPreviewStatus.className = 'builder-status is-err';
+        els.aiPreviewStatus.textContent = err.message;
+      }
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    bindEvents();
+    const meta = getCurrentMeta();
+    if (typeof window.onSASDataChanged === 'function') window.onSASDataChanged(meta);
+  });
+
+  window.SASExamBuilder = {
+    openModal,
+    closeModal,
+    getCurrentMeta
+  };
+})();

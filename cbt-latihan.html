@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulasi Ujian CBT SAS Ganjil · SMA Progresif Bumi Shalawat</title>
+  <link rel="icon" href="./logo-sekolah.png">
+  <link rel="stylesheet" href="./Jadwal%20Ujian%20Saya%20%C2%B7%20SAS%20Ganjil_files/fonts.css">
+  <link rel="stylesheet" href="./cbt-latihan.css">
+</head>
+<body data-view="dashboard">
+  <!-- Filter SVG Liquid Glass (refraksi optik + distorsi tepi ala Apple Liquid Glass / Glisse) -->
+  <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+    <defs>
+      <filter id="liquidGlassFilter" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.012 0.016" numOctaves="2" seed="7" result="noise"/>
+        <feGaussianBlur in="noise" stdDeviation="2.2" result="smoothNoise"/>
+        <feDisplacementMap in="SourceGraphic" in2="smoothNoise" scale="14" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- Dekorasi latar ala CBT modern (hanya aktif di mode ujian agar fokus) -->
+  <div class="bg-decor" aria-hidden="true">
+    <span class="shape shape-tri-1"></span>
+    <span class="shape shape-tri-2"></span>
+    <span class="shape shape-ribbon-1"></span>
+    <span class="shape shape-ribbon-2"></span>
+    <span class="shape shape-circle-1"></span>
+    <span class="shape shape-circle-2"></span>
+    <span class="shape shape-dots-1"></span>
+    <span class="shape shape-dots-2"></span>
+  </div>
+
+  <!-- Bilah atas untuk mode Dashboard & Hasil -->
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <button type="button" class="brand-btn" id="btnHome" title="Kembali ke Jadwal Ujian">
+        <img src="./logo-sekolah.png" alt="Logo SMA Progresif Bumi Shalawat" width="40" height="40" fetchpriority="high">
+        <span class="brand-text">
+          <strong id="brandTitleText">Ujian CBT · SAS Ganjil</strong>
+          <small>SMA Progresif Bumi Shalawat</small>
+        </span>
+      </button>
+
+      <div class="topbar-right">
+        <span class="clock-pill" aria-label="Waktu sekarang">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span id="liveClock">--.--.--</span>
+        </span>
+        <button type="button" class="student-chip" id="btnProfileChip" title="Ganti atau edit profil lokal">
+          <span class="avatar" id="profileAvatar" aria-hidden="true">SW</span>
+          <span class="student-meta">
+            <strong id="profileName">Siswa</strong>
+            <small id="profileMeta">Pilih Profil</small>
+          </span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <!-- VIEW 1: DASHBOARD JADWAL & PILIH MAPEL -->
+    <section class="view view-dashboard" id="viewDashboard" aria-label="Jadwal dan Pilihan Mapel Ujian">
+      <div class="hero-strip">
+        <div class="hero-copy">
+          <h1 id="heroGreeting">Persiapan SAS Ganjil</h1>
+          <p id="heroSubtitle">Pilih mata pelajaran sesuai jadwal resmi ujianmu untuk simulasi CBT dengan timer, tandai ragu-ragu, dan pembahasan langsung.</p>
+          <dl class="fact-grid">
+            <div class="fact-item"><dt>Kelas</dt><dd id="factClass">—</dd></div>
+            <div class="fact-item"><dt>Jadwal</dt><dd id="factSchedule">21–26 Des</dd></div>
+            <div class="fact-item"><dt>Mapel</dt><dd id="statProgress">1 / 10</dd></div>
+          </dl>
+        </div>
+
+        <div class="main-tabs" role="tablist" aria-label="Menu utama persiapan SAS">
+          <button type="button" class="main-tab is-active" data-tab="ujian" role="tab" aria-selected="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+            </svg>
+            <span>Ujian</span>
+          </button>
+          <button type="button" class="main-tab" data-tab="analisis" role="tab" aria-selected="false">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+            </svg>
+            <span>Analisis</span>
+          </button>
+          <button type="button" class="main-tab" data-tab="modul" role="tab" aria-selected="false">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+            </svg>
+            <span>Modul</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 1: UJIAN -->
+      <div class="tab-panel" id="panelUjian">
+        <div class="toolbar-row">
+          <div class="filter-pills" id="filterPills" role="tablist" aria-label="Filter hari ujian">
+            <button type="button" class="filter-pill is-active" data-day="all" role="tab" aria-selected="true">Semua</button>
+          </div>
+          <button type="button" class="btn-new-exam" id="btnNewExam" title="Tambah ujian baru via AI atau edit jadwal, materi & soal">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>Ujian Baru</span>
+          </button>
+        </div>
+
+        <div class="subject-groups" id="subjectGroups"></div>
+      </div>
+
+      <!-- TAB 2: ANALISIS -->
+      <div class="tab-panel" id="panelAnalisis" hidden>
+        <div class="analysis-kpis" id="analysisKpis"></div>
+
+        <section class="analysis-card">
+          <div class="analysis-card-head analysis-card-head-row">
+            <div>
+              <h2>Perkembangan Nilai Ujian</h2>
+              <p>Riwayat skor pilihan ganda dari setiap ujian yang kamu selesaikan.</p>
+            </div>
+            <button type="button" class="btn-outline btn-sm" id="btnClearAnalysis">Hapus Data Hasil</button>
+          </div>
+          <div class="chart-wrap" id="analysisChart"></div>
+        </section>
+
+        <section class="analysis-card">
+          <div class="analysis-card-head">
+            <div>
+              <h2>Ringkasan Per Mata Pelajaran</h2>
+              <p>Pantau nilai terakhir, skor tertinggi, dan jumlah ujian tiap mapel.</p>
+            </div>
+          </div>
+          <div class="analysis-list" id="analysisSubjectList"></div>
+        </section>
+      </div>
+
+      <!-- TAB 3: MODUL BELAJAR & LATIHAN -->
+      <div class="tab-panel" id="panelModul" hidden>
+        <div class="mod-top-bar">
+          <div class="mod-subject-picker">
+            <span class="topic-select-label" id="modSelectLabel">Mata Pelajaran</span>
+            <div class="custom-dropdown" id="modDropdown">
+              <button type="button" class="custom-dropdown-trigger" id="modDropdownBtn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="modSelectLabel modDropdownText">
+                <span id="modDropdownText">Ekonomi</span>
+                <svg class="dropdown-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <div class="custom-dropdown-menu" id="modDropdownMenu" role="listbox" hidden></div>
+            </div>
+          </div>
+          <div class="mod-top-actions">
+            <button type="button" class="btn-outline btn-sm" id="modPrintBtn">Cetak / PDF</button>
+            <button type="button" class="mod-danger-btn" id="modResetBtn">Reset Progres</button>
+          </div>
+        </div>
+
+        <div class="mod-subtabs" id="modTabs" role="tablist" aria-label="Navigasi modul belajar">
+          <button type="button" class="mod-tab-btn is-active" data-modtab="quiz" role="tab" aria-selected="true">Latihan Soal</button>
+          <button type="button" class="mod-tab-btn" data-modtab="materials" role="tab" aria-selected="false">Peta Materi &amp; Penjelasan</button>
+          <button type="button" class="mod-tab-btn" data-modtab="mapping" role="tab" aria-selected="false">Pemetaan Soal &amp; Kisi-kisi</button>
+          <button type="button" class="mod-tab-btn" data-modtab="method" role="tab" aria-selected="false">Panduan &amp; Level Kognitif</button>
+        </div>
+
+        <div class="analysis-kpis mod-stats">
+          <div class="kpi-card"><span>Total Soal Mapel</span><strong id="modStatTotal">40</strong></div>
+          <div class="kpi-card"><span>Sudah Dijawab</span><strong id="modStatAnswered">0</strong></div>
+          <div class="kpi-card"><span>Sudah Diperiksa</span><strong id="modStatChecked">0</strong></div>
+          <div class="kpi-card">
+            <span>Akurasi Objektif</span>
+            <strong id="modStatAccuracy">—</strong>
+            <div class="mod-progressbar"><span id="modAccuracyBar"></span></div>
+          </div>
+        </div>
+
+        <div id="modViewQuiz">
+          <div class="analysis-card mod-filter-card">
+            <div class="mod-section-head">
+              <div>
+                <h2 id="modQuizTitle">Latihan Ekonomi</h2>
+                <p>Pilih jawaban, klik <b>Periksa Jawaban</b>, lalu pelajari pembahasan lengkapnya.</p>
+              </div>
+              <div class="mod-head-right">
+                <div class="mod-mode-switch" role="group" aria-label="Mode tampilan soal">
+                  <button type="button" class="mod-mode-btn is-active" data-modmode="single">Per Soal</button>
+                  <button type="button" class="mod-mode-btn" data-modmode="list">Semua Soal</button>
+                </div>
+                <span class="mod-count" id="modVisibleCount">40 soal</span>
+              </div>
+            </div>
+            <div class="mod-filters">
+              <input class="mod-field" id="modSearchInput" type="search" placeholder="Cari kata dalam soal, pembahasan, atau materi...">
+              <select class="mod-field" id="modLevelFilter">
+                <option value="">Semua level kognitif</option>
+                <option>C1</option><option>C2</option><option>C3</option><option>C4</option><option>C5</option><option>C6</option>
+              </select>
+              <select class="mod-field" id="modTypeFilter">
+                <option value="">Semua bentuk soal</option>
+                <option value="pg">Pilihan Ganda Tunggal</option>
+                <option value="pgk">Pilihan Ganda Kompleks</option>
+                <option value="essay">Uraian</option>
+              </select>
+              <select class="mod-field" id="modMarkFilter">
+                <option value="">Semua status</option>
+                <option value="marked">Ditandai untuk diulang</option>
+                <option value="unchecked">Belum diperiksa</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="modSingleNavWrap" class="mod-single-nav hidden">
+            <div class="mod-single-pills" id="modSingleNavPills"></div>
+          </div>
+          <div id="modQuestionList"></div>
+          <div id="modSingleFooterNav" class="mod-single-footer hidden">
+            <button type="button" class="btn-outline" id="modBtnPrev">← Soal Sebelumnya</button>
+            <span class="mod-count" id="modSinglePosLabel">Soal 1 dari 40</span>
+            <button type="button" class="btn-start" id="modBtnNext">Soal Berikutnya →</button>
+          </div>
+        </div>
+
+        <div id="modViewMaterials" class="hidden">
+          <div class="analysis-card">
+            <div class="mod-section-head">
+              <div>
+                <h2 id="modMaterialsTitle">Peta Materi Ekonomi</h2>
+                <p>Penjelasan konsep dasar, pembagian ruang lingkup, rumus/pola utama, contoh penerapan, dan tips ujian.</p>
+              </div>
+            </div>
+            <div id="modMaterialsList"></div>
+          </div>
+        </div>
+
+        <div id="modViewMapping" class="hidden">
+          <div class="analysis-card">
+            <div class="mod-section-head">
+              <div>
+                <h2 id="modMappingTitle">Pemetaan Soal Ekonomi</h2>
+                <p>Klik baris nomor mana pun untuk langsung membuka soal tersebut.</p>
+              </div>
+            </div>
+            <div class="mod-mapping-wrap">
+              <table class="mod-mapping">
+                <thead>
+                  <tr><th>No.</th><th>Level</th><th>Bentuk Soal</th><th>Cuplikan Pertanyaan / Fokus</th></tr>
+                </thead>
+                <tbody id="modMappingBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div id="modViewMethod" class="hidden">
+          <div class="analysis-card">
+            <div class="mod-section-head">
+              <div>
+                <h2>Panduan Belajar &amp; Level Kognitif</h2>
+                <p>Gunakan urutan belajar yang membuatmu memahami konsep, bukan sekadar menghafal kunci.</p>
+              </div>
+            </div>
+            <div class="mod-notice"><b>Catatan:</b> Modul ini menghimpun seluruh bank soal latihan dari kisi-kisi resmi SAS Ganjil 2026/2027.</div>
+            <div class="mod-method-grid">
+              <div class="mod-method"><b>C1 · Mengingat</b><p>Mengenali istilah, tokoh, tahun, definisi, atau fakta dasar.</p></div>
+              <div class="mod-method"><b>C2 · Memahami</b><p>Menjelaskan makna, konsep, atau mengidentifikasi informasi tersurat.</p></div>
+              <div class="mod-method"><b>C3 · Menerapkan</b><p>Menjalankan rumus atau kaidah kebahasaan pada kasus baru.</p></div>
+              <div class="mod-method"><b>C4 · Menganalisis</b><p>Membandingkan data, menemukan hubungan sebab-akibat, atau asumsi tersirat.</p></div>
+              <div class="mod-method"><b>C5 · Mengevaluasi</b><p>Menilai kekuatan bukti, ketepatan kesimpulan, atau kredibilitas sumber.</p></div>
+              <div class="mod-method"><b>C6 · Mencipta</b><p>Menyusun sintesis gagasan, kebijakan, atau argumentasi baru yang logis.</p></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: RUNNER UJIAN CBT (MENGACU REFERENSI) -->
+    <section class="view view-exam" id="viewExam" hidden aria-label="Halaman Ujian CBT">
+      <div class="exam-card">
+        <header class="exam-head">
+          <div class="exam-title-block">
+            <h1 id="examSubjectTitle">Ekonomi</h1>
+            <p id="examSessionMeta">Sesi 1 · 07.30–09.00</p>
+          </div>
+
+          <div class="exam-progress-block">
+            <div class="progress-readout">
+              <span id="examPercentText">0%</span>
+              <span class="progress-count" id="examCountText">0/0 dijawab</span>
+            </div>
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="examProgressBar">
+              <div class="progress-fill" id="examProgressFill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="exam-right-controls">
+            <div class="exam-actions-head">
+              <button type="button" class="pill-btn pill-mark" id="btnMarkReview" aria-pressed="false" aria-label="Tandai ragu-ragu" title="Tandai ragu-ragu">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+                </svg>
+              </button>
+            </div>
+
+            <div class="exam-timer" aria-live="off">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M12 7v5l3.5 2"/>
+              </svg>
+              <div>
+                <strong id="examTimerValue">00:00</strong>
+                <small>Sisa Waktu</small>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div class="exam-body" data-lenis-prevent>
+          <div class="question-meta-row">
+            <span class="question-label" id="questionLabel">Soal 1 dari 5</span>
+            <span class="question-type-tag" id="questionTypeTag">Pilihan Ganda</span>
+          </div>
+
+          <div class="question-stem" id="questionStem"></div>
+
+          <div class="options-list" id="optionsList" role="radiogroup" aria-labelledby="questionStem"></div>
+
+          <div class="essay-box" id="essayBox" hidden>
+            <label for="essayInput" class="essay-label">Jawaban Uraian Kamu</label>
+            <textarea id="essayInput" rows="6" placeholder="Tulis jawaban uraianmu di sini..."></textarea>
+            <div class="essay-foot">
+              <span id="essayWordCount">0 kata</span>
+              <span>Tersimpan otomatis</span>
+            </div>
+          </div>
+        </div>
+
+        <footer class="exam-foot">
+          <button type="button" class="btn-exit-exam" id="btnExitExam" aria-label="Keluar Ujian" title="Keluar Ujian">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+          </button>
+          <div class="exam-nav-center">
+            <button type="button" class="pill-nav" id="btnPrev">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+              Sebelumnya
+            </button>
+            <button type="button" class="pill-nav" id="btnNext">
+              Berikutnya
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+            </button>
+            <button type="button" class="btn-finish" id="btnFinish" hidden>Selesai</button>
+          </div>
+          <span class="exam-foot-spacer" aria-hidden="true"></span>
+        </footer>
+      </div>
+
+      <!-- Kotak slider nomor soal berwarna putih -->
+      <nav class="question-slider-card" aria-label="Slider nomor soal">
+        <div class="slider-pinned-top">
+          <button type="button" class="slider-tool-btn" id="btnToggleTools" aria-expanded="false" aria-controls="toolsPopup" title="Catatan & Kalkulator" aria-label="Buka Catatan dan Kalkulator">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"/>
+              <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+            </svg>
+          </button>
+        </div>
+        <div class="question-slider-track" id="questionSliderTrack" data-lenis-prevent></div>
+      </nav>
+    </section>
+
+    <!-- VIEW 3: HASIL & PEMBAHASAN -->
+    <section class="view view-result" id="viewResult" hidden aria-label="Hasil dan Pembahasan Ujian">
+      <div class="result-card">
+        <div class="result-header">
+          <div>
+            <p class="result-eyebrow" id="resultMeta">Hasil Ujian SAS Ganjil</p>
+            <h1 id="resultTitle">Ekonomi</h1>
+          </div>
+          <div class="score-badge">
+            <strong id="resultScore">0</strong>
+            <small>Nilai PG</small>
+          </div>
+        </div>
+
+        <dl class="result-stats" id="resultStats"></dl>
+
+        <div class="result-actions">
+          <button type="button" class="btn-finish" id="btnRetryExam">Ulangi Ujian</button>
+          <button type="button" class="btn-outline" id="btnBackToSchedule">Kembali ke Jadwal</button>
+        </div>
+
+        <div class="review-toolbar" id="reviewFilterBar" role="tablist" aria-label="Filter pembahasan soal"></div>
+
+        <div class="review-list" id="reviewList"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Konfirmasi Selesai -->
+  <div class="modal-backdrop" id="finishModal" hidden role="dialog" aria-modal="true" aria-labelledby="finishModalTitle">
+    <div class="modal-box">
+      <h2 id="finishModalTitle">Kumpulkan Ujian Sekarang?</h2>
+      <p id="finishModalDesc">Periksa kembali ringkasan jawabanmu sebelum melihat pembahasan.</p>
+      <dl class="modal-summary" id="finishModalSummary"></dl>
+      <div class="modal-actions">
+        <button type="button" class="btn-outline" id="btnCancelFinish">Lanjut Mengerjakan</button>
+        <button type="button" class="btn-finish" id="btnConfirmFinish">Ya, Kumpulkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Ujian Baru (Khusus Import Respon AI ChatGPT / Gemini) -->
+  <div class="modal-backdrop" id="builderModal" hidden role="dialog" aria-modal="true" aria-labelledby="builderModalTitle">
+    <div class="modal-box builder-modal-box" data-lenis-prevent>
+      <div class="builder-modal-head">
+        <div>
+          <h2 id="builderModalTitle">Ujian Baru via AI (ChatGPT / Gemini)</h2>
+          <p class="builder-subtitle">Semua jadwal, mapping materi, dan soal dibuat dari PDF kisi-kisi melalui respon AI, lalu disimpan otomatis ke perangkatmu.</p>
+        </div>
+        <button type="button" class="tools-close-btn" id="btnCloseBuilder" aria-label="Tutup">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="builder-panel" id="builderPanelAi">
+        <div class="builder-tutorial-box">
+          <h3>Tutorial Import dari PDF Kisi-Kisi</h3>
+          <ol class="builder-steps">
+            <li><strong>Gunakan Model Thinking / High Reasoning:</strong> Pilih <b>Gemini 2.5 Pro / Thinking</b> atau <b>ChatGPT o3 / GPT-5 Thinking</b> agar pembacaan PDF kisi-kisi, rumus, hafalan, dan kunci jawaban akurat.</li>
+            <li><strong>Lampirkan PDF Kisi-Kisi (+ Jadwal):</strong> Upload file PDF kisi-kisi ujianmu langsung ke chat AI tersebut.</li>
+            <li><strong>Salin &amp; Kirim Prompt:</strong> Pilih tujuan di bawah, klik <b>Salin Prompt AI</b>, lalu kirim bersama PDF kisi-kisimu.</li>
+            <li><strong>Tempel Respon JSON:</strong> Salin blok JSON dari jawaban AI ke kotak di bawah, lalu klik <b>Tambah</b>!</li>
+          </ol>
+        </div>
+
+        <div class="builder-field">
+          <span id="aiModeLabel">Tujuan Prompt</span>
+          <div class="custom-dropdown builder-dropdown" id="aiModeDropdown">
+            <button type="button" class="custom-dropdown-trigger" id="aiModeDropdownBtn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="aiModeLabel aiModeDropdownText">
+              <span id="aiModeDropdownText">1. Tambah Mapel Baru</span>
+              <svg class="dropdown-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="custom-dropdown-menu" id="aiModeDropdownMenu" role="listbox" hidden></div>
+          </div>
+          <div class="builder-mode-guide">
+            <div><strong>1. Tambah Mapel Baru:</strong> Menambahkan 1 atau beberapa mapel baru ke jadwal yang sudah ada (mapel lama tetap aman).</div>
+            <div><strong>2. Ganti Semua Jadwal &amp; Mapel:</strong> Menghapus seluruh jadwal lama dan menggantinya total dengan jadwal ujian baru.</div>
+            <div><strong>3. Update Materi &amp; Soal Mapel:</strong> Memperbarui peta materi &amp; bank soal pada mapel yang sudah ada di jadwal.</div>
+          </div>
+        </div>
+
+        <div class="builder-prompt-wrap">
+          <div class="builder-prompt-head">
+            <span>Prompt Siap Pakai untuk ChatGPT / Gemini</span>
+            <button type="button" class="btn-start btn-xs" id="btnCopyPrompt">Salin Prompt AI</button>
+          </div>
+          <textarea id="aiPromptPreview" class="builder-textarea builder-code builder-fixed-prompt" readonly data-lenis-prevent></textarea>
+        </div>
+
+        <div class="builder-prompt-wrap">
+          <div class="builder-prompt-head">
+            <span>Tempel JSON Hasil Respon AI di Sini</span>
+          </div>
+          <textarea id="aiJsonInput" class="builder-textarea builder-code builder-fixed-json" placeholder='Tempel output ```json { ... } ``` dari ChatGPT / Gemini di sini...' data-lenis-prevent></textarea>
+        </div>
+
+        <div id="aiPreviewStatus" class="builder-status" aria-live="polite"></div>
+
+        <div class="builder-actions-row">
+          <button type="button" class="btn-start builder-submit-full" id="btnImportSubmit">Tambah</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pop-up Catatan & Kalkulator (Resizable, Draggable, Closable) -->
+  <aside class="tools-popup" id="toolsPopup" hidden aria-label="Catatan dan Kalkulator" data-lenis-prevent>
+    <header class="tools-popup-head" id="toolsPopupHead">
+      <div class="tools-tabs" role="tablist" aria-label="Pilih alat bantu">
+        <button type="button" class="tools-tab is-active" data-tool="notes" role="tab" aria-selected="true">Catatan</button>
+        <button type="button" class="tools-tab" data-tool="calc" role="tab" aria-selected="false">Kalkulator</button>
+      </div>
+      <button type="button" class="tools-close-btn" id="btnCloseTools" aria-label="Tutup popup" title="Tutup">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </header>
+
+    <div class="tools-panel" id="toolPanelNotes">
+      <textarea class="tools-notes-area" id="notesTextarea" data-lenis-prevent placeholder="Tulis coretan, rumus, hitungan, atau catatan apa pun di sini... (tersimpan otomatis)"></textarea>
+      <div class="tools-notes-foot">
+        <span id="notesStatus">Tersimpan otomatis</span>
+        <button type="button" class="tools-clear-notes" id="btnClearNotes">Bersihkan</button>
+      </div>
+    </div>
+
+    <div class="tools-panel" id="toolPanelCalc" hidden>
+      <div class="calc-screen">
+        <div class="calc-expr" id="calcExpr"></div>
+        <div class="calc-display" id="calcDisplay">0</div>
+      </div>
+      <div class="calc-grid" id="calcGrid">
+        <button type="button" class="calc-btn is-fn" data-calc="C">C</button>
+        <button type="button" class="calc-btn is-fn" data-calc="DEL">⌫</button>
+        <button type="button" class="calc-btn is-fn" data-calc="%">%</button>
+        <button type="button" class="calc-btn is-op" data-calc="/">÷</button>
+        <button type="button" class="calc-btn" data-calc="7">7</button>
+        <button type="button" class="calc-btn" data-calc="8">8</button>
+        <button type="button" class="calc-btn" data-calc="9">9</button>
+        <button type="button" class="calc-btn is-op" data-calc="*">×</button>
+        <button type="button" class="calc-btn" data-calc="4">4</button>
+        <button type="button" class="calc-btn" data-calc="5">5</button>
+        <button type="button" class="calc-btn" data-calc="6">6</button>
+        <button type="button" class="calc-btn is-op" data-calc="-">−</button>
+        <button type="button" class="calc-btn" data-calc="1">1</button>
+        <button type="button" class="calc-btn" data-calc="2">2</button>
+        <button type="button" class="calc-btn" data-calc="3">3</button>
+        <button type="button" class="calc-btn is-op" data-calc="+">+</button>
+        <button type="button" class="calc-btn is-zero" data-calc="0">0</button>
+        <button type="button" class="calc-btn" data-calc=".">.</button>
+        <button type="button" class="calc-btn is-eq" data-calc="=">=</button>
+      </div>
+    </div>
+  </aside>
+
+  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.20/dist/lenis.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js" defer></script>
+  <script type="module">
+    import { animate, stagger } from 'https://cdn.jsdelivr.net/npm/motion@11.15.0/+esm';
+    window.MotionLib = { animate, stagger };
+  </script>
+  <script src="./profile.js" defer></script>
+  <script src="./exam-builder.js" defer></script>
+  <script src="./cbt-latihan.js" defer></script>
+</body>
+</html>
