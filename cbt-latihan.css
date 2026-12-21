@@ -702,7 +702,7 @@ body[data-view="exam"] .app-shell {
 /* VIEW 2: EXAM CARD (REFERENSI) */
 .view-exam {
   width: 100%;
-  max-width: 1060px;
+  max-width: 1240px;
   display: flex;
   align-items: stretch;
   justify-content: center;
@@ -712,14 +712,14 @@ body[data-view="exam"] .app-shell {
 .exam-card {
   flex: 1;
   min-width: 0;
-  max-width: 940px;
-  height: min(670px, calc(100vh - 56px));
+  max-width: 1120px;
+  height: min(820px, calc(100vh - 36px));
   display: flex;
   flex-direction: column;
   background: var(--surface);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
-  padding: 28px 36px 26px;
+  padding: 24px 34px 22px;
 }
 
 .exam-head {
@@ -967,8 +967,8 @@ body[data-view="exam"] .app-shell {
   overscroll-behavior: contain;
   background: var(--surface-subtle);
   border-radius: var(--radius-inner);
-  padding: 28px 34px 30px;
-  margin-top: 22px;
+  padding: 24px 30px 26px;
+  margin-top: 16px;
 }
 
 .question-meta-row {
@@ -1142,7 +1142,7 @@ body[data-view="exam"] .app-shell {
 /* Kotak slider soal putih di samping kanan kartu ujian */
 .question-slider-card {
   flex-shrink: 0;
-  height: min(670px, calc(100vh - 56px));
+  height: min(820px, calc(100vh - 36px));
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
