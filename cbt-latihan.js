@@ -14,10 +14,22 @@
   } catch {
     // Ignore storage errors
   }
+  function ensureSubjectNumbers(sub) {
+    if (!sub || !Array.isArray(sub.questions)) return;
+    sub.questions.forEach((q, idx) => {
+      if (q && typeof q === 'object' && !(Number(q.no) > 0)) q.no = idx + 1;
+    });
+  }
+
+  function isEssayType(q) {
+    return Boolean(q && (q.type === 'essay' || q.type === 'uraian'));
+  }
+
   const subjects = window.SAS_SUBJECTS || [];
   const questionBank = window.SAS_QUESTIONS || {};
   subjects.forEach((s) => {
     if (Array.isArray(questionBank[s.id]) && questionBank[s.id].length) s.questions = questionBank[s.id];
+    ensureSubjectNumbers(s);
   });
 
   function esc(value) {
@@ -95,6 +107,11 @@
     finishModalSummary: document.getElementById('finishModalSummary'),
     btnCancelFinish: document.getElementById('btnCancelFinish'),
     btnConfirmFinish: document.getElementById('btnConfirmFinish'),
+    deleteSubjectModal: document.getElementById('deleteSubjectModal'),
+    deleteSubjectTitle: document.getElementById('deleteSubjectTitle'),
+    deleteSubjectDesc: document.getElementById('deleteSubjectDesc'),
+    btnCancelDeleteSubject: document.getElementById('btnCancelDeleteSubject'),
+    btnConfirmDeleteSubject: document.getElementById('btnConfirmDeleteSubject'),
     resultMeta: document.getElementById('resultMeta'),
     resultTitle: document.getElementById('resultTitle'),
     resultScore: document.getElementById('resultScore'),
@@ -386,7 +403,7 @@
 
       const head = document.createElement('div');
       head.className = 'day-group-head';
-      head.innerHTML = `<h2>${dayLabel}</h2><span>${list.length} mapel</span>`;
+      head.innerHTML = `<h2>${esc(dayLabel)}</h2><span>${list.length} mapel</span>`;
       section.appendChild(head);
 
       const listEl = document.createElement('div');
@@ -406,21 +423,26 @@
         row.innerHTML = `
           <div class="subject-info">
             <div class="session-time ${isSesi2 ? 'is-sesi-2' : 'is-sesi-1'}">
-              <span class="session-cal-head">${sessionLabel}</span>
+              <span class="session-cal-head">${esc(sessionLabel)}</span>
               <span class="session-cal-body">
-                <strong>${sub.timeStart}</strong>
+                <strong>${esc(sub.timeStart)}</strong>
                 <small>WIB</small>
               </span>
             </div>
             <div class="subject-title">
-              <h3>${sub.title}</h3>
-              <p>${sub.officialFormat}</p>
+              <h3>${esc(sub.title)}</h3>
+              <p>${esc(sub.officialFormat)}</p>
             </div>
           </div>
           <div class="subject-actions">
             ${scoreHtml}
-            <button type="button" class="btn-start" data-start="${sub.id}">
+            <button type="button" class="btn-start" data-start="${esc(sub.id)}">
               ${record ? 'Ujian Ulang' : 'Mulai Ujian'}
+            </button>
+            <button type="button" class="btn-delete-subject" data-delete-subject="${esc(sub.id)}" title="Hapus mapel ${esc(sub.title)}" aria-label="Hapus mapel ${esc(sub.title)}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+              </svg>
             </button>
           </div>
         `;
@@ -783,7 +805,7 @@
 
       if (activeReviewFilter === 'wrong' && (!isPgLike || isCorrect)) return;
       if (activeReviewFilter === 'correct' && (!isPgLike || !isCorrect)) return;
-      if (activeReviewFilter === 'essay' && q.type !== 'essay') return;
+      if (activeReviewFilter === 'essay' && !isEssayType(q)) return;
 
       const item = document.createElement('article');
       item.className = 'review-item';
@@ -813,6 +835,7 @@
         `;
       } else {
         const essayAns = (state.essays[idx] || '').trim() || 'Belum diisi';
+        const essayExplain = q.explanation && q.explanation !== q.rubric ? `<br><br><strong>Pembahasan:</strong><br>${esc(q.explanation)}` : '';
         item.innerHTML = `
           <div class="review-item-head">
             <div><strong>Soal ${idx + 1} · Uraian</strong>${levelHtml}</div>
@@ -820,7 +843,7 @@
           </div>
           <p class="review-stem">${esc(q.stem)}</p>
           <p class="review-answer-line"><strong>Jawabanmu:</strong><br>${esc(essayAns)}</p>
-          <div class="review-explain"><strong>Poin Kunci & Pembahasan Uraian:</strong><br>${esc(q.rubric)}${formulaHtml}</div>
+          <div class="review-explain"><strong>Poin Kunci & Pembahasan Uraian:</strong><br>${esc(q.rubric || q.explanation || '')}${essayExplain}${formulaHtml}</div>
         `;
       }
 
@@ -1030,11 +1053,12 @@
     return `${subId}:${no}`;
   }
 
-  function modIsCorrect(subId, q) {
-    const ans = modState.answers[modQKey(subId, q.no)];
+  function modIsCorrect(subId, q, noFallback) {
+    const no = q.no || noFallback;
+    const ans = modState.answers[modQKey(subId, no)];
     if (q.type === 'pg') return ans === q.answer;
     if (q.type === 'pgk') {
-      if (!Array.isArray(ans) || ans.length !== q.answers.length) return false;
+      if (!Array.isArray(ans) || !Array.isArray(q.answers) || ans.length !== q.answers.length) return false;
       return q.answers.every((x) => ans.includes(x));
     }
     return false;
@@ -1042,7 +1066,14 @@
 
   function modUpdateStats() {
     const sub = modActiveSubject();
-    if (!sub) return;
+    if (!sub) {
+      document.getElementById('modStatTotal').textContent = '0';
+      document.getElementById('modStatAnswered').textContent = '0';
+      document.getElementById('modStatChecked').textContent = '0';
+      document.getElementById('modStatAccuracy').textContent = '—';
+      document.getElementById('modAccuracyBar').style.width = '0%';
+      return;
+    }
     let answered = 0;
     let checked = 0;
     let objChecked = 0;
@@ -1051,13 +1082,13 @@
       const no = q.no || i + 1;
       const key = modQKey(sub.id, no);
       const a = modState.answers[key];
-      const hasAns = q.type === 'essay' ? (typeof a === 'string' && a.trim().length > 0) : (q.type === 'pgk' ? (Array.isArray(a) && a.length > 0) : a !== undefined);
+      const hasAns = isEssayType(q) ? (typeof a === 'string' && a.trim().length > 0) : (q.type === 'pgk' ? (Array.isArray(a) && a.length > 0) : a !== undefined);
       if (hasAns) answered++;
       if (modState.checked[key]) {
         checked++;
-        if (q.type !== 'essay') {
+        if (!isEssayType(q)) {
           objChecked++;
-          if (modIsCorrect(sub.id, q)) objCorrect++;
+          if (modIsCorrect(sub.id, q, no)) objCorrect++;
         }
       }
     });
@@ -1069,16 +1100,17 @@
     document.getElementById('modAccuracyBar').style.width = `${pct || 0}%`;
   }
 
-  function modRenderCard(sub, q, idx) {
-    const no = q.no || idx + 1;
+  function modRenderCard(sub, q, idx, noOverride) {
+    const no = noOverride || q.no || idx + 1;
     const key = modQKey(sub.id, no);
     const ans = modState.answers[key];
     const isChecked = Boolean(modState.checked[key]);
     const isMarked = Boolean(modState.marked[key]);
+    const isEssay = isEssayType(q);
     const typeLabel = q.type === 'pg' ? 'Pilihan Ganda Tunggal' : q.type === 'pgk' ? 'Pilihan Ganda Kompleks' : 'Uraian';
 
     let controls = '';
-    if (q.type === 'essay') {
+    if (isEssay) {
       controls = `<textarea class="mod-essay-ta" data-mod-action="essay" data-no="${no}" placeholder="Tulis jawaban uraianmu di sini...">${esc(typeof ans === 'string' ? ans : '')}</textarea>`;
     } else {
       const picked = q.type === 'pgk' ? (Array.isArray(ans) ? ans : []) : (ans !== undefined ? [ans] : []);
@@ -1096,17 +1128,19 @@
       const formulaHtml = related
         ? `<div class="review-formula-box"><strong>Rumus &amp; Hafalan (${esc(related.name)}):</strong>${related.formulas.map((f) => `<div class="tree-formula-box">${esc(f)}</div>`).join('')}</div>`
         : '';
-      if (q.type === 'essay') {
+      if (isEssay) {
+        const extraExplain = q.explanation && q.explanation !== q.rubric ? `<p style="margin-top:8px;">${esc(q.explanation)}</p>` : '';
         explainHtml = `
           <div class="mod-explain">
             <div class="mod-feedback neutral">Rubrik &amp; pembahasan uraian — bandingkan dengan jawabanmu.</div>
             <h4>Poin Kunci &amp; Pembahasan</h4>
-            <p>${esc(q.rubric)}</p>
+            <p>${esc(q.rubric || q.explanation || '')}</p>
+            ${extraExplain}
             ${formulaHtml}
           </div>
         `;
       } else {
-        const good = modIsCorrect(sub.id, q);
+        const good = modIsCorrect(sub.id, q, no);
         const keyLetters = (q.type === 'pgk' ? q.answers : [q.answer]).slice().sort().map((i) => String.fromCharCode(65 + i)).join(', ');
         explainHtml = `
           <div class="mod-explain">
@@ -1133,7 +1167,7 @@
         <p class="mod-prompt">${esc(q.stem)}</p>
         ${controls}
         <div class="mod-q-actions">
-          <button type="button" class="btn-start btn-sm" data-mod-action="check" data-no="${no}">${q.type === 'essay' ? 'Lihat Pembahasan' : 'Periksa Jawaban'}</button>
+          <button type="button" class="btn-start btn-sm" data-mod-action="check" data-no="${no}">${isEssay ? 'Lihat Pembahasan' : 'Periksa Jawaban'}</button>
           <button type="button" class="btn-outline btn-sm" data-mod-action="mark" data-no="${no}">${isMarked ? 'Batalkan Tanda' : 'Tandai untuk Diulang'}</button>
           <button type="button" class="btn-outline btn-sm" data-mod-action="clear" data-no="${no}">Hapus Jawaban</button>
         </div>
@@ -1144,25 +1178,34 @@
 
   function renderModQuiz() {
     const sub = modActiveSubject();
-    if (!sub) return;
+    if (!sub) {
+      document.getElementById('modQuizTitle').textContent = 'Latihan Soal';
+      document.getElementById('modVisibleCount').textContent = '0 soal';
+      document.getElementById('modSingleNavWrap').classList.add('hidden');
+      document.getElementById('modSingleFooterNav').classList.add('hidden');
+      document.getElementById('modQuestionList').innerHTML = '<div class="analysis-card"><p>Belum ada mata pelajaran. Tambahkan mapel melalui tombol <b>+ Ujian Baru</b> di tab Ujian.</p></div>';
+      modUpdateStats();
+      return;
+    }
     const search = document.getElementById('modSearchInput').value.trim().toLowerCase();
     const level = document.getElementById('modLevelFilter').value;
     const type = document.getElementById('modTypeFilter').value;
     const mark = document.getElementById('modMarkFilter').value;
 
-    const filtered = sub.questions.filter((q, i) => {
-      const no = q.no || i + 1;
-      const key = modQKey(sub.id, no);
-      if (level && q.level !== level) return false;
-      if (type && q.type !== type) return false;
-      if (mark === 'marked' && !modState.marked[key]) return false;
-      if (mark === 'unchecked' && modState.checked[key]) return false;
-      if (search) {
-        const hay = [q.stem, q.explanation, q.rubric, ...(q.options || [])].join(' ').toLowerCase();
-        if (!hay.includes(search)) return false;
-      }
-      return true;
-    });
+    const filtered = sub.questions
+      .map((q, i) => ({ q, no: q.no || i + 1 }))
+      .filter(({ q, no }) => {
+        const key = modQKey(sub.id, no);
+        if (level && q.level !== level) return false;
+        if (type && (type === 'essay' ? !isEssayType(q) : q.type !== type)) return false;
+        if (mark === 'marked' && !modState.marked[key]) return false;
+        if (mark === 'unchecked' && modState.checked[key]) return false;
+        if (search) {
+          const hay = [q.stem, q.explanation, q.rubric, ...(q.options || [])].join(' ').toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
 
     document.querySelectorAll('.mod-mode-btn').forEach((b) => {
       b.classList.toggle('is-active', b.dataset.modmode === modState.viewMode);
@@ -1183,31 +1226,30 @@
     }
 
     if (modState.viewMode === 'single') {
-      let curIdx = filtered.findIndex((q, i) => (q.no || i + 1) === modState.currentNo);
+      let curIdx = filtered.findIndex((item) => item.no === modState.currentNo);
       if (curIdx < 0) curIdx = 0;
-      const curQ = filtered[curIdx];
-      modState.currentNo = curQ.no || curIdx + 1;
+      const curItem = filtered[curIdx];
+      modState.currentNo = curItem.no;
 
       navWrap.classList.remove('hidden');
       footNav.classList.remove('hidden');
 
-      document.getElementById('modSingleNavPills').innerHTML = filtered.map((q, i) => {
-        const no = q.no || i + 1;
+      document.getElementById('modSingleNavPills').innerHTML = filtered.map(({ q, no }) => {
         const key = modQKey(sub.id, no);
         const cls = ['mod-snav-btn'];
         if (no === modState.currentNo) cls.push('is-current');
         if (modState.checked[key]) {
-          if (q.type === 'essay') cls.push('is-essay-done');
-          else cls.push(modIsCorrect(sub.id, q) ? 'is-good' : 'is-bad');
+          if (isEssayType(q)) cls.push('is-essay-done');
+          else cls.push(modIsCorrect(sub.id, q, no) ? 'is-good' : 'is-bad');
         } else {
           const a = modState.answers[key];
-          const hasAns = q.type === 'essay' ? (typeof a === 'string' && a.trim().length > 0) : (q.type === 'pgk' ? (Array.isArray(a) && a.length > 0) : a !== undefined);
+          const hasAns = isEssayType(q) ? (typeof a === 'string' && a.trim().length > 0) : (q.type === 'pgk' ? (Array.isArray(a) && a.length > 0) : a !== undefined);
           if (hasAns) cls.push('is-answered');
         }
         return `<button type="button" class="${cls.join(' ')}" data-modjump="${no}">${no}</button>`;
       }).join('');
 
-      listEl.innerHTML = modRenderCard(sub, curQ, curIdx);
+      listEl.innerHTML = modRenderCard(sub, curItem.q, curIdx, curItem.no);
       document.getElementById('modSinglePosLabel').textContent = `Soal ${curIdx + 1} dari ${filtered.length} (No. ${modState.currentNo})`;
       document.getElementById('modBtnPrev').disabled = curIdx === 0;
       document.getElementById('modBtnNext').disabled = curIdx === filtered.length - 1;
@@ -1215,14 +1257,18 @@
     } else {
       navWrap.classList.add('hidden');
       footNav.classList.add('hidden');
-      listEl.innerHTML = filtered.map((q, i) => modRenderCard(sub, q, i)).join('');
+      listEl.innerHTML = filtered.map(({ q, no }, i) => modRenderCard(sub, q, i, no)).join('');
     }
     modUpdateStats();
   }
 
   function renderModMaterials() {
     const sub = modActiveSubject();
-    if (!sub) return;
+    if (!sub) {
+      document.getElementById('modMaterialsTitle').textContent = 'Peta Materi';
+      document.getElementById('modMaterialsList').innerHTML = '<p class="builder-empty">Belum ada peta materi karena daftar mapel masih kosong.</p>';
+      return;
+    }
     document.getElementById('modMaterialsTitle').textContent = `Peta Materi ${sub.title}`;
     const topics = sub.topics || [];
     const totalSub = topics.reduce((acc, t) => acc + (t.subtopics ? t.subtopics.length : 0), 0);
@@ -1281,7 +1327,11 @@
 
   function renderModMapping() {
     const sub = modActiveSubject();
-    if (!sub) return;
+    if (!sub) {
+      document.getElementById('modMappingTitle').textContent = 'Pemetaan Soal';
+      document.getElementById('modMappingBody').innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);">Belum ada data soal.</td></tr>';
+      return;
+    }
     document.getElementById('modMappingTitle').textContent = `Pemetaan Soal ${sub.title}`;
     document.getElementById('modMappingBody').innerHTML = sub.questions.map((q, i) => {
       const no = q.no || i + 1;
@@ -1304,7 +1354,7 @@
   function renderModulPanel() {
     const activeSub = modActiveSubject();
     const menu = document.getElementById('modDropdownMenu');
-    document.getElementById('modDropdownText').textContent = activeSub ? activeSub.title : '';
+    document.getElementById('modDropdownText').textContent = activeSub ? activeSub.title : 'Belum ada mapel';
     menu.innerHTML = '';
     subjects.forEach((s) => {
       const item = document.createElement('button');
@@ -1525,15 +1575,115 @@
     });
   }
 
+  let pendingDeleteSubjectId = null;
+
+  function openDeleteSubjectModal(subjectId) {
+    const sub = subjects.find((s) => s.id === subjectId);
+    if (!sub || !els.deleteSubjectModal) return;
+    pendingDeleteSubjectId = subjectId;
+    if (els.deleteSubjectTitle) els.deleteSubjectTitle.textContent = `Hapus ${sub.title}?`;
+    if (els.deleteSubjectDesc) {
+      const qCount = Array.isArray(sub.questions) ? sub.questions.length : 0;
+      els.deleteSubjectDesc.textContent = `Mapel "${sub.title}" (${qCount} soal, peta materi, dan riwayat ujiannya) akan dihapus dari daftar jadwal.`;
+    }
+    els.deleteSubjectModal.hidden = false;
+    if (!prefersReducedMotion && window.MotionLib) {
+      const box = els.deleteSubjectModal.querySelector('.modal-box');
+      if (box) {
+        window.MotionLib.animate(box, { opacity: [0, 1], scale: [0.94, 1], y: [12, 0] }, { duration: 0.22, easing: 'ease-out' });
+      }
+    }
+    els.btnCancelDeleteSubject?.focus();
+  }
+
+  function closeDeleteSubjectModal() {
+    pendingDeleteSubjectId = null;
+    if (els.deleteSubjectModal) els.deleteSubjectModal.hidden = true;
+  }
+
+  function deleteSubjectAndData(subjectId) {
+    if (!subjectId) return;
+
+    if (state.history[subjectId]) {
+      delete state.history[subjectId];
+      saveHistory();
+    }
+    const nextAttempts = state.attempts.filter((a) => a.subjectId !== subjectId);
+    if (nextAttempts.length !== state.attempts.length) {
+      state.attempts = nextAttempts;
+      saveJson(ATTEMPTS_KEY, state.attempts);
+    }
+
+    const prefix = `${subjectId}:`;
+    [modState.answers, modState.checked, modState.marked].forEach((bucket) => {
+      Object.keys(bucket).forEach((key) => {
+        if (key.startsWith(prefix)) delete bucket[key];
+      });
+    });
+
+    const savedSession = loadJson(SESSION_KEY, {});
+    const sessionUpdates = {};
+    if (savedSession.subjectId === subjectId) {
+      sessionUpdates.subjectId = null;
+      sessionUpdates.answers = {};
+      sessionUpdates.essays = {};
+      sessionUpdates.flagged = {};
+    }
+    if (savedSession.lastResult && savedSession.lastResult.subjectId === subjectId) {
+      sessionUpdates.lastResult = null;
+    }
+    if (state.activeSubject && state.activeSubject.id === subjectId) {
+      state.activeSubject = null;
+    }
+
+    if (window.SASExamBuilder && typeof window.SASExamBuilder.deleteSubject === 'function') {
+      window.SASExamBuilder.deleteSubject(subjectId);
+    } else {
+      const idx = subjects.findIndex((s) => s.id === subjectId);
+      if (idx >= 0) subjects.splice(idx, 1);
+      delete questionBank[subjectId];
+      if (typeof window.onSASDataChanged === 'function') window.onSASDataChanged();
+    }
+
+    if (modState.subjectId === subjectId || !subjects.some((s) => s.id === modState.subjectId)) {
+      modState.subjectId = subjects[0] ? subjects[0].id : '';
+      modState.currentNo = 1;
+    }
+    persistMod();
+    persistSession(sessionUpdates);
+    syncUrl(true);
+  }
+
   els.subjectGroups.addEventListener('click', (e) => {
     const openBuilder = e.target.closest('[data-open-builder]');
     if (openBuilder) {
       if (window.SASExamBuilder) window.SASExamBuilder.openModal();
       return;
     }
+    const delBtn = e.target.closest('[data-delete-subject]');
+    if (delBtn) {
+      openDeleteSubjectModal(delBtn.dataset.deleteSubject);
+      return;
+    }
     const btn = e.target.closest('[data-start]');
     if (btn) startExam(btn.dataset.start);
   });
+
+  if (els.btnCancelDeleteSubject) {
+    els.btnCancelDeleteSubject.addEventListener('click', closeDeleteSubjectModal);
+  }
+  if (els.btnConfirmDeleteSubject) {
+    els.btnConfirmDeleteSubject.addEventListener('click', () => {
+      const targetId = pendingDeleteSubjectId;
+      closeDeleteSubjectModal();
+      if (targetId) deleteSubjectAndData(targetId);
+    });
+  }
+  if (els.deleteSubjectModal) {
+    els.deleteSubjectModal.addEventListener('click', (e) => {
+      if (e.target === els.deleteSubjectModal) closeDeleteSubjectModal();
+    });
+  }
 
   els.btnHome.addEventListener('click', () => {
     stopTimer();
@@ -1709,6 +1859,10 @@
         closeFinishModal();
         return;
       }
+      if (els.deleteSubjectModal && !els.deleteSubjectModal.hidden) {
+        closeDeleteSubjectModal();
+        return;
+      }
       if (state.view === 'exam') {
         exitExamFullscreen();
         return;
@@ -1733,10 +1887,12 @@
 
     if (path === '/ujiansas') {
       const sub = findSubjectFromSearch(location.search) || subjects.find((s) => s.id === saved.subjectId) || subjects[0];
-      const resume = saved.subjectId === sub.id ? saved : null;
-      startExam(sub.id, { resumeSession: resume, skipUrlPush: true, skipFullscreen: true });
-      syncUrl(true);
-      return;
+      if (sub) {
+        const resume = saved.subjectId === sub.id ? saved : null;
+        startExam(sub.id, { resumeSession: resume, skipUrlPush: true, skipFullscreen: true });
+        syncUrl(true);
+        return;
+      }
     }
 
     if (path === '/hasil') {
@@ -1820,6 +1976,7 @@
   window.onSASDataChanged = (meta) => {
     subjects.forEach((s) => {
       if (Array.isArray(questionBank[s.id])) s.questions = questionBank[s.id];
+      ensureSubjectNumbers(s);
     });
     if (!subjects.some((s) => s.id === modState.subjectId)) {
       modState.subjectId = subjects[0] ? subjects[0].id : '';

@@ -70,6 +70,49 @@
     return { ...DEFAULT_META, ...(stored && stored.meta ? stored.meta : {}) };
   }
 
+  function parseAnswerIndex(val) {
+    if (Number.isInteger(val) && val >= 0) return val;
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (/^[A-Za-z]$/.test(trimmed)) {
+        return trimmed.toUpperCase().charCodeAt(0) - 65;
+      }
+      const num = Number(trimmed);
+      if (Number.isInteger(num) && num >= 0) return num;
+    }
+    const num = Number(val);
+    return Number.isInteger(num) && num >= 0 ? num : 0;
+  }
+
+  function titleFromSlug(slug) {
+    return String(slug || '')
+      .split(/[-_]+/)
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ') || 'Mata Pelajaran';
+  }
+
+  function formatOfficialSummary(dur, qList) {
+    const list = Array.isArray(qList) ? qList : [];
+    const pg = list.filter((q) => q.type === 'pg').length;
+    const pgk = list.filter((q) => q.type === 'pgk').length;
+    const uraian = list.filter((q) => q.type === 'uraian' || q.type === 'essay').length;
+    const parts = [];
+    if (pg) parts.push(`${pg} PG`);
+    if (pgk) parts.push(`${pgk} PGK`);
+    if (uraian) parts.push(`${uraian} uraian`);
+    return `${dur} menit · ${parts.length ? parts.join(' + ') : `${list.length} soal`}`;
+  }
+
+  function ensureQuestionNumbers(list) {
+    if (!Array.isArray(list)) return [];
+    list.forEach((q, idx) => {
+      if (!q || typeof q !== 'object') return;
+      if (!(Number(q.no) > 0)) q.no = idx + 1;
+    });
+    return list;
+  }
+
   function applyDataToGlobals(data) {
     const sourceSubjects = Array.isArray(data?.subjects) ? data.subjects : deepClone(DEFAULT_SUBJECTS);
     const sourceQuestions = data?.questions && typeof data.questions === 'object' ? data.questions : deepClone(DEFAULT_QUESTIONS);
@@ -79,14 +122,15 @@
 
     Object.keys(window.SAS_QUESTIONS).forEach((k) => delete window.SAS_QUESTIONS[k]);
     Object.keys(sourceQuestions).forEach((k) => {
-      window.SAS_QUESTIONS[k] = deepClone(sourceQuestions[k]);
+      window.SAS_QUESTIONS[k] = ensureQuestionNumbers(deepClone(sourceQuestions[k]));
     });
 
     window.SAS_SUBJECTS.forEach((s) => {
       if (Array.isArray(window.SAS_QUESTIONS[s.id])) {
-        s.questions = window.SAS_QUESTIONS[s.id];
+        s.questions = ensureQuestionNumbers(window.SAS_QUESTIONS[s.id]);
       } else if (Array.isArray(s.questions)) {
-        window.SAS_QUESTIONS[s.id] = deepClone(s.questions);
+        window.SAS_QUESTIONS[s.id] = ensureQuestionNumbers(deepClone(s.questions));
+        s.questions = window.SAS_QUESTIONS[s.id];
       } else {
         s.questions = [];
         window.SAS_QUESTIONS[s.id] = [];
@@ -114,6 +158,20 @@
     applyDataToGlobals({ meta, subjects: cleanSubjects, questions: cleanQuestions });
     if (typeof window.onSASDataChanged === 'function') window.onSASDataChanged(meta);
     return ok;
+  }
+
+  function deleteSubject(subjectId) {
+    if (!subjectId) return false;
+    const prevLen = window.SAS_SUBJECTS.length;
+    const remaining = window.SAS_SUBJECTS.filter((s) => s.id !== subjectId);
+    const hadQuestions = Object.prototype.hasOwnProperty.call(window.SAS_QUESTIONS, subjectId);
+    if (remaining.length === prevLen && !hadQuestions) return false;
+
+    window.SAS_SUBJECTS.length = 0;
+    remaining.forEach((s) => window.SAS_SUBJECTS.push(s));
+    delete window.SAS_QUESTIONS[subjectId];
+
+    return persistCurrentState();
   }
 
   // Boot: apply localStorage override if present
@@ -279,8 +337,6 @@ Aturan skema:
       const qs = Array.isArray(questions[id])
         ? questions[id]
         : (Array.isArray(questions[s.id]) ? questions[s.id] : (Array.isArray(s.questions) ? s.questions : []));
-      const pgCount = qs.filter((q) => q.type !== 'uraian').length;
-      const essayCount = qs.filter((q) => q.type === 'uraian').length;
       const dur = Number(s.durationMinutes) > 0 ? Number(s.durationMinutes) : 90;
 
       return {
@@ -291,7 +347,7 @@ Aturan skema:
         session: String(s.session || 'Sesi 1 · 07.30–09.00').trim(),
         timeStart: String(s.timeStart || '07.30').trim(),
         durationMinutes: dur,
-        officialFormat: String(s.officialFormat || `${dur} menit · ${pgCount} soal${essayCount ? ` + ${essayCount} uraian` : ''}`).trim(),
+        officialFormat: String(s.officialFormat || formatOfficialSummary(dur, qs)).trim(),
         topics: Array.isArray(s.topics) ? s.topics.map((t, tIdx) => ({
           title: String(t.title || `Bab ${tIdx + 1}`).trim(),
           subtopics: Array.isArray(t.subtopics) ? t.subtopics.map((st, stIdx) => ({
@@ -307,9 +363,10 @@ Aturan skema:
     });
 
     const normalizedQuestions = {};
-    const normalizeQList = (list) => (Array.isArray(list) ? list.map((q) => {
-      const type = q.type === 'uraian' || q.type === 'pgk' ? q.type : 'pg';
+    const normalizeQList = (list) => (Array.isArray(list) ? list.map((q, qIdx) => {
+      const type = (q.type === 'uraian' || q.type === 'essay') ? 'uraian' : (q.type === 'pgk' ? 'pgk' : 'pg');
       const base = {
+        no: Number(q.no) > 0 ? Number(q.no) : qIdx + 1,
         type,
         topic: String(q.topic || '').trim(),
         stem: String(q.stem || '').trim(),
@@ -322,10 +379,11 @@ Aturan skema:
         base.rubric = String(q.rubric || '').trim();
       } else if (type === 'pgk') {
         base.options = Array.isArray(q.options) ? q.options.map(String) : ['Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', 'Opsi E'];
-        base.answers = Array.isArray(q.answers) ? q.answers.map(Number) : [0];
+        const rawAnswers = Array.isArray(q.answers) ? q.answers.map(parseAnswerIndex) : [0];
+        base.answers = Array.from(new Set(rawAnswers));
       } else {
         base.options = Array.isArray(q.options) ? q.options.map(String) : ['Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', 'Opsi E'];
-        base.answer = Number.isInteger(q.answer) ? q.answer : (Number(q.answer) || 0);
+        base.answer = parseAnswerIndex(q.answer);
       }
       return base;
     }) : []);
@@ -525,6 +583,35 @@ Aturan skema:
       }
     });
 
+    function mergeValidatedPayload(validated) {
+      validated.subjects.forEach((incoming) => {
+        const idx = window.SAS_SUBJECTS.findIndex((s) => s.id === incoming.id);
+        if (idx >= 0) window.SAS_SUBJECTS[idx] = incoming;
+        else window.SAS_SUBJECTS.push(incoming);
+      });
+      Object.entries(validated.questions).forEach(([subId, qList]) => {
+        if (!qList.length) return;
+        window.SAS_QUESTIONS[subId] = qList;
+        const existing = window.SAS_SUBJECTS.find((s) => s.id === subId);
+        if (!existing) {
+          const dur = 90;
+          window.SAS_SUBJECTS.push({
+            id: subId,
+            title: titleFromSlug(subId),
+            date: new Date().toISOString().slice(0, 10),
+            dayLabel: 'Jadwal Ujian',
+            session: 'Sesi 1 · 07.30–09.00',
+            timeStart: '07.30',
+            durationMinutes: dur,
+            officialFormat: formatOfficialSummary(dur, qList),
+            topics: []
+          });
+        } else if (!validated.subjects.some((s) => s.id === subId)) {
+          existing.officialFormat = formatOfficialSummary(existing.durationMinutes || 90, qList);
+        }
+      });
+    }
+
     els.btnImportSubmit?.addEventListener('click', () => {
       try {
         const parsed = extractJsonFromText(els.aiJsonInput.value);
@@ -532,6 +619,10 @@ Aturan skema:
         const totalSub = validated.subjects.length;
         const totalTopics = validated.subjects.reduce((acc, s) => acc + (s.topics?.length || 0), 0);
         const totalQ = Object.values(validated.questions).reduce((acc, arr) => acc + arr.length, 0);
+
+        if (!totalSub && !totalQ) {
+          throw new Error('JSON tidak berisi data mapel atau soal yang valid.');
+        }
 
         if (currentMode === 'replace_all') {
           if (!totalSub) {
@@ -544,19 +635,13 @@ Aturan skema:
             window.SAS_QUESTIONS[subId] = qList;
           });
         } else {
-          validated.subjects.forEach((incoming) => {
-            const idx = window.SAS_SUBJECTS.findIndex((s) => s.id === incoming.id);
-            if (idx >= 0) window.SAS_SUBJECTS[idx] = incoming;
-            else window.SAS_SUBJECTS.push(incoming);
-          });
-          Object.entries(validated.questions).forEach(([subId, qList]) => {
-            if (qList.length) window.SAS_QUESTIONS[subId] = qList;
-          });
+          mergeValidatedPayload(validated);
         }
 
         persistCurrentState(validated.meta || undefined);
+        const savedSubCount = totalSub || Object.keys(validated.questions).filter((k) => validated.questions[k].length).length;
         els.aiPreviewStatus.className = 'builder-status is-ok';
-        els.aiPreviewStatus.innerHTML = `<strong>Berhasil disimpan!</strong> (${totalSub} mapel, ${totalTopics} bab materi, ${totalQ} soal tersimpan ke localStorage).`;
+        els.aiPreviewStatus.innerHTML = `<strong>Berhasil disimpan!</strong> (${savedSubCount} mapel, ${totalTopics} bab materi, ${totalQ} soal tersimpan ke localStorage).`;
         els.aiJsonInput.value = '';
       } catch (err) {
         els.aiPreviewStatus.className = 'builder-status is-err';
@@ -577,18 +662,12 @@ Aturan skema:
           throw new Error('Kode tidak berisi data mapel atau soal yang valid.');
         }
 
-        validated.subjects.forEach((incoming) => {
-          const idx = window.SAS_SUBJECTS.findIndex((s) => s.id === incoming.id);
-          if (idx >= 0) window.SAS_SUBJECTS[idx] = incoming;
-          else window.SAS_SUBJECTS.push(incoming);
-        });
-        Object.entries(validated.questions).forEach(([subId, qList]) => {
-          if (qList.length) window.SAS_QUESTIONS[subId] = qList;
-        });
+        mergeValidatedPayload(validated);
 
         persistCurrentState(validated.meta || undefined);
+        const savedSubCount = totalSub || Object.keys(validated.questions).filter((k) => validated.questions[k].length).length;
         els.codeImportStatus.className = 'builder-status is-ok';
-        els.codeImportStatus.innerHTML = `<strong>Berhasil bergabung!</strong> Ditambahkan <b>${totalSub}</b> mapel, <b>${totalTopics}</b> bab materi, dan <b>${totalQ}</b> soal ke perangkatmu.`;
+        els.codeImportStatus.innerHTML = `<strong>Berhasil bergabung!</strong> Ditambahkan <b>${savedSubCount}</b> mapel, <b>${totalTopics}</b> bab materi, dan <b>${totalQ}</b> soal ke perangkatmu.`;
         els.shareCodeInput.value = '';
       } catch (err) {
         els.codeImportStatus.className = 'builder-status is-err';
@@ -646,6 +725,7 @@ Aturan skema:
   window.SASExamBuilder = {
     openModal,
     closeModal,
-    getCurrentMeta
+    getCurrentMeta,
+    deleteSubject
   };
 })();

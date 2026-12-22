@@ -2789,6 +2789,45 @@ body[data-view="exam"] .app-shell {
   background: var(--surface-subtle);
 }
 
+.btn-delete-subject {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background-color 0.15s, transform 0.15s;
+}
+
+.btn-delete-subject:hover {
+  border-color: var(--red);
+  background: var(--red-soft);
+  color: var(--red-ink);
+  transform: translateY(-1px);
+}
+
+.btn-danger-solid {
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: none;
+  background: var(--red);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+
+.btn-danger-solid:hover {
+  background: var(--red-ink);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(200, 35, 51, 0.25);
+}
+
 .builder-modal-box {
   max-width: 780px;
   max-height: 90vh;

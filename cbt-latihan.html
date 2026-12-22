@@ -411,6 +411,18 @@
     </div>
   </div>
 
+  <!-- Modal Konfirmasi Hapus Mapel -->
+  <div class="modal-backdrop" id="deleteSubjectModal" hidden role="dialog" aria-modal="true" aria-labelledby="deleteSubjectTitle">
+    <div class="modal-box">
+      <h2 id="deleteSubjectTitle">Hapus Mata Pelajaran?</h2>
+      <p id="deleteSubjectDesc">Mapel ini beserta seluruh soal, peta materi, dan riwayat nilainya akan dihapus dari daftar ujianmu.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn-outline" id="btnCancelDeleteSubject">Batal</button>
+        <button type="button" class="btn-danger-solid" id="btnConfirmDeleteSubject">Ya, Hapus Mapel</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal Ujian Baru (Via AI atau Kode Ujian Bareng) -->
   <div class="modal-backdrop" id="builderModal" hidden role="dialog" aria-modal="true" aria-labelledby="builderModalTitle">
     <div class="modal-box builder-modal-box" data-lenis-prevent>
