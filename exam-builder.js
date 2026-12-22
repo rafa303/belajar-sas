@@ -331,12 +331,23 @@ Aturan skema:
     }
     const subjects = Array.isArray(parsed.subjects) ? parsed.subjects : [];
     const questions = parsed.questions && typeof parsed.questions === 'object' ? parsed.questions : {};
+    const questionsBySlug = {};
+    Object.keys(questions).forEach((k) => {
+      const sk = slugify(k);
+      if (!questionsBySlug[sk] || (Array.isArray(questions[k]) && questions[k].length)) {
+        questionsBySlug[sk] = questions[k];
+      }
+    });
 
     const normalizedSubjects = subjects.map((s, idx) => {
       const id = slugify(s.id || s.title || `mapel-${idx + 1}`);
       const qs = Array.isArray(questions[id])
         ? questions[id]
-        : (Array.isArray(questions[s.id]) ? questions[s.id] : (Array.isArray(s.questions) ? s.questions : []));
+        : (Array.isArray(questions[s.id])
+          ? questions[s.id]
+          : (Array.isArray(questionsBySlug[id])
+            ? questionsBySlug[id]
+            : (Array.isArray(s.questions) ? s.questions : [])));
       const dur = Number(s.durationMinutes) > 0 ? Number(s.durationMinutes) : 90;
 
       return {
@@ -389,13 +400,18 @@ Aturan skema:
     }) : []);
 
     normalizedSubjects.forEach((s) => {
-      const rawQ = questions[s.id] || (subjects.find((x) => slugify(x.id || x.title) === s.id)?.questions) || [];
+      const origSubject = subjects.find((x, idx) => slugify(x.id || x.title || `mapel-${idx + 1}`) === s.id);
+      const rawQ = (Array.isArray(questions[s.id]) && questions[s.id])
+        || (origSubject && Array.isArray(questions[origSubject.id]) && questions[origSubject.id])
+        || (Array.isArray(questionsBySlug[s.id]) && questionsBySlug[s.id])
+        || (origSubject && Array.isArray(origSubject.questions) && origSubject.questions)
+        || [];
       normalizedQuestions[s.id] = normalizeQList(rawQ);
     });
 
     Object.keys(questions).forEach((k) => {
       const normKey = slugify(k);
-      if (!normalizedQuestions[normKey]) {
+      if (!normalizedQuestions[normKey] || !normalizedQuestions[normKey].length) {
         normalizedQuestions[normKey] = normalizeQList(questions[k]);
       }
     });
