@@ -2897,6 +2897,80 @@ body[data-view="exam"] .app-shell {
   color: var(--ink-secondary);
 }
 
+.builder-share-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.builder-share-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.builder-share-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.builder-share-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+
+.builder-share-chip:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft, #e6f1fa);
+  color: var(--accent-ink);
+}
+
+.builder-share-chip input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.builder-share-chip small {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.8;
+}
+
+.builder-check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.builder-check-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 .builder-submit-full {
   width: 100%;
   padding: 13px 20px !important;

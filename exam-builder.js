@@ -442,35 +442,255 @@ Aturan skema:
     return bytes;
   }
 
-  async function encodeShareCode(payload) {
-    const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
-    if (typeof CompressionStream === 'function') {
-      const cs = new CompressionStream('gzip');
-      const writer = cs.writable.getWriter();
-      writer.write(jsonBytes);
-      writer.close();
-      const buf = await new Response(cs.readable).arrayBuffer();
-      return 'CBT1.' + bytesToBase64Url(new Uint8Array(buf));
+  const B16384_OFFSET = 0x4e00;
+  const B16384_PAD = 0x8e00;
+
+  function bytesToBase16384(bytes) {
+    let out = '';
+    let buf = 0;
+    let bits = 0;
+    for (let i = 0; i < bytes.length; i++) {
+      buf = (buf << 8) | bytes[i];
+      bits += 8;
+      while (bits >= 14) {
+        bits -= 14;
+        out += String.fromCharCode(B16384_OFFSET + ((buf >> bits) & 0x3fff));
+        buf &= (1 << bits) - 1;
+      }
     }
+    if (bits > 0) {
+      const padBits = 14 - bits;
+      out += String.fromCharCode(B16384_OFFSET + ((buf << padBits) & 0x3fff));
+      if (padBits >= 8) out += String.fromCharCode(B16384_PAD);
+    }
+    return out;
+  }
+
+  function base16384ToBytes(str) {
+    if (!str) return new Uint8Array(0);
+    const hasPad = str.charCodeAt(str.length - 1) === B16384_PAD;
+    const dataLen = hasPad ? str.length - 1 : str.length;
+    const outLen = Math.floor((dataLen * 14) / 8) - (hasPad ? 1 : 0);
+    const out = new Uint8Array(Math.max(0, outLen));
+    let buf = 0;
+    let bits = 0;
+    let pos = 0;
+    for (let i = 0; i < dataLen; i++) {
+      const code = str.charCodeAt(i) - B16384_OFFSET;
+      if (code < 0 || code >= 16384) {
+        throw new Error('Kode CBT2 rusak atau karakter terpotong.');
+      }
+      buf = (buf << 14) | code;
+      bits += 14;
+      while (bits >= 8 && pos < outLen) {
+        bits -= 8;
+        out[pos++] = (buf >> bits) & 0xff;
+        buf &= (1 << bits) - 1;
+      }
+    }
+    return out;
+  }
+
+  function trimTrailingEmpty(arr) {
+    let end = arr.length;
+    while (end > 0) {
+      const v = arr[end - 1];
+      const empty = v === '' || v === null || v === undefined || (Array.isArray(v) && v.length === 0);
+      if (!empty) break;
+      end--;
+    }
+    return arr.slice(0, end);
+  }
+
+  function packSharePayload(payload, opts = {}) {
+    const compactOnly = Boolean(opts.compactOnly);
+    const metaIn = payload?.meta && typeof payload.meta === 'object' ? payload.meta : null;
+    let packedMeta = 0;
+    if (metaIn) {
+      const m = trimTrailingEmpty([
+        metaIn.brandTitle && metaIn.brandTitle !== DEFAULT_META.brandTitle ? metaIn.brandTitle : '',
+        metaIn.title && metaIn.title !== DEFAULT_META.title ? metaIn.title : '',
+        metaIn.subtitle && metaIn.subtitle !== DEFAULT_META.subtitle ? metaIn.subtitle : '',
+        metaIn.scheduleRange && metaIn.scheduleRange !== DEFAULT_META.scheduleRange ? metaIn.scheduleRange : ''
+      ]);
+      if (m.length) packedMeta = m;
+    }
+
+    const subjectsList = Array.isArray(payload?.subjects) ? payload.subjects : [];
+    const questionsObj = payload?.questions && typeof payload.questions === 'object' ? payload.questions : {};
+
+    const packedSubjects = subjectsList.map((s) => trimTrailingEmpty([
+      s.id || '',
+      s.title || '',
+      s.date || '',
+      s.dayLabel || '',
+      s.session || '',
+      s.timeStart || '',
+      Number(s.durationMinutes) && Number(s.durationMinutes) !== 90 ? Number(s.durationMinutes) : '',
+      s.officialFormat || '',
+      compactOnly ? [] : (s.topics || []).map((t) => [
+        t.title || '',
+        (t.subtopics || []).map((st) => trimTrailingEmpty([
+          st.name || '',
+          st.summary || '',
+          st.points || [],
+          st.formulas || [],
+          st.example || '',
+          st.tip || ''
+        ]))
+      ])
+    ]));
+
+    const packedQuestions = subjectsList.map((s) => {
+      const qList = Array.isArray(questionsObj[s.id]) ? questionsObj[s.id] : [];
+      return qList.map((q, idx) => {
+        const typeCode = (q.type === 'uraian' || q.type === 'essay') ? 2 : (q.type === 'pgk' ? 1 : 0);
+        const optOrRubric = typeCode === 2 ? (q.rubric || '') : (q.options || []);
+        const ans = typeCode === 2 ? '' : (typeCode === 1 ? (q.answers || []) : (q.answer ?? 0));
+        const customNo = Number(q.no) > 0 && Number(q.no) !== idx + 1 ? Number(q.no) : '';
+        if (compactOnly) {
+          return trimTrailingEmpty([typeCode, q.stem || '', optOrRubric, ans, '', '', q.level || '', '', '', customNo]);
+        }
+        return trimTrailingEmpty([
+          typeCode,
+          q.stem || '',
+          optOrRubric,
+          ans,
+          q.explanation || '',
+          q.topic || '',
+          q.level || '',
+          q.indicator || '',
+          q.hafalan || '',
+          customNo
+        ]);
+      });
+    });
+
+    return [packedMeta, packedSubjects, packedQuestions];
+  }
+
+  function unpackSharePayload(packed) {
+    const [packedMeta, packedSubjects, packedQuestions] = packed;
+    let meta = null;
+    if (Array.isArray(packedMeta) && packedMeta.length) {
+      meta = {};
+      if (packedMeta[0]) meta.brandTitle = packedMeta[0];
+      if (packedMeta[1]) meta.title = packedMeta[1];
+      if (packedMeta[2]) meta.subtitle = packedMeta[2];
+      if (packedMeta[3]) meta.scheduleRange = packedMeta[3];
+    }
+
+    const subjects = (Array.isArray(packedSubjects) ? packedSubjects : []).map((s) => ({
+      id: s[0] || '',
+      title: s[1] || '',
+      date: s[2] || '',
+      dayLabel: s[3] || '',
+      session: s[4] || '',
+      timeStart: s[5] || '',
+      durationMinutes: Number(s[6]) > 0 ? Number(s[6]) : 90,
+      officialFormat: s[7] || '',
+      topics: (Array.isArray(s[8]) ? s[8] : []).map((t) => ({
+        title: t[0] || '',
+        subtopics: (Array.isArray(t[1]) ? t[1] : []).map((st) => ({
+          name: st[0] || '',
+          summary: st[1] || '',
+          points: Array.isArray(st[2]) ? st[2] : [],
+          formulas: Array.isArray(st[3]) ? st[3] : [],
+          example: st[4] || '',
+          tip: st[5] || ''
+        }))
+      }))
+    }));
+
+    const questions = {};
+    subjects.forEach((s, sIdx) => {
+      const qArr = Array.isArray(packedQuestions?.[sIdx]) ? packedQuestions[sIdx] : [];
+      questions[s.id] = qArr.map((q, qIdx) => {
+        const typeCode = q[0];
+        const type = typeCode === 2 ? 'uraian' : (typeCode === 1 ? 'pgk' : 'pg');
+        const obj = {
+          no: Number(q[9]) > 0 ? Number(q[9]) : qIdx + 1,
+          type,
+          stem: q[1] || '',
+          explanation: q[4] || '',
+          topic: q[5] || ''
+        };
+        if (q[6]) obj.level = q[6];
+        if (q[7]) obj.indicator = q[7];
+        if (q[8]) obj.hafalan = q[8];
+        if (type === 'uraian') {
+          obj.rubric = q[2] || '';
+        } else if (type === 'pgk') {
+          obj.options = Array.isArray(q[2]) ? q[2] : [];
+          obj.answers = Array.isArray(q[3]) ? q[3] : [];
+        } else {
+          obj.options = Array.isArray(q[2]) ? q[2] : [];
+          obj.answer = q[3] ?? 0;
+        }
+        return obj;
+      });
+    });
+
+    return { meta, subjects, questions };
+  }
+
+  async function compressBytes(bytes, format) {
+    const cs = new CompressionStream(format);
+    const writer = cs.writable.getWriter();
+    writer.write(bytes);
+    writer.close();
+    const buf = await new Response(cs.readable).arrayBuffer();
+    return new Uint8Array(buf);
+  }
+
+  async function decompressBytes(bytes, format) {
+    const ds = new DecompressionStream(format);
+    const writer = ds.writable.getWriter();
+    writer.write(bytes);
+    writer.close();
+    const text = await new Response(ds.readable).text();
+    return JSON.parse(text);
+  }
+
+  async function encodeShareCode(payload, opts = {}) {
+    if (typeof CompressionStream === 'function') {
+      try {
+        const packedBytes = new TextEncoder().encode(JSON.stringify(packSharePayload(payload, opts)));
+        const compressed = await compressBytes(packedBytes, 'deflate-raw');
+        return 'CBT2.' + bytesToBase16384(compressed);
+      } catch {
+        // Fallback to CBT1 gzip+base64url if deflate-raw is unavailable
+        const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
+        const compressed = await compressBytes(jsonBytes, 'gzip');
+        return 'CBT1.' + bytesToBase64Url(compressed);
+      }
+    }
+    const jsonBytes = new TextEncoder().encode(JSON.stringify(payload));
     return 'CBT0.' + bytesToBase64Url(jsonBytes);
   }
 
   async function decodeShareCode(rawCode) {
-    const clean = String(rawCode || '').trim();
-    if (!clean) throw new Error('Kode ujian masih kosong.');
-    if (clean.startsWith('{')) return JSON.parse(clean);
+    const trimmed = String(rawCode || '').trim();
+    if (!trimmed) throw new Error('Kode ujian masih kosong.');
+    if (trimmed.startsWith('{')) return JSON.parse(trimmed);
+
+    const clean = trimmed.replace(/\s+/g, '');
+
+    if (clean.startsWith('CBT2.')) {
+      if (typeof DecompressionStream !== 'function') {
+        throw new Error('Browser ini tidak mendukung dekompresi CBT2. Gunakan Chrome/Safari/Edge versi terbaru.');
+      }
+      const bytes = base16384ToBytes(clean.slice(5));
+      const packed = await decompressBytes(bytes, 'deflate-raw');
+      return unpackSharePayload(packed);
+    }
 
     if (clean.startsWith('CBT1.')) {
       if (typeof DecompressionStream !== 'function') {
         throw new Error('Browser ini tidak mendukung dekompresi CBT1. Gunakan Chrome/Safari/Edge versi terbaru.');
       }
       const bytes = base64UrlToBytes(clean.slice(5));
-      const ds = new DecompressionStream('gzip');
-      const writer = ds.writable.getWriter();
-      writer.write(bytes);
-      writer.close();
-      const text = await new Response(ds.readable).text();
-      return JSON.parse(text);
+      return decompressBytes(bytes, 'gzip');
     }
 
     if (clean.startsWith('CBT0.')) {
@@ -478,7 +698,7 @@ Aturan skema:
       return JSON.parse(new TextDecoder().decode(bytes));
     }
 
-    throw new Error('Format kode tidak dikenali. Pastikan kode diawali CBT1. atau CBT0.');
+    throw new Error('Format kode tidak dikenali. Pastikan kode diawali CBT2., CBT1., atau CBT0.');
   }
 
   // ---------------- MODAL UI ----------------
@@ -500,6 +720,9 @@ Aturan skema:
     shareCodeInput: document.getElementById('shareCodeInput'),
     btnImportCode: document.getElementById('btnImportCode'),
     codeImportStatus: document.getElementById('codeImportStatus'),
+    shareSubjectList: document.getElementById('shareSubjectList'),
+    btnToggleAllShare: document.getElementById('btnToggleAllShare'),
+    shareCompactOnly: document.getElementById('shareCompactOnly'),
     btnGenerateShareCode: document.getElementById('btnGenerateShareCode'),
     btnCopyShareCode: document.getElementById('btnCopyShareCode'),
     shareCodeOutput: document.getElementById('shareCodeOutput'),
@@ -508,6 +731,53 @@ Aturan skema:
 
   let currentMode = 'add_subjects';
   let currentBuilderTab = 'ai';
+
+  function updateShareToggleLabel() {
+    if (!els.btnToggleAllShare || !els.shareSubjectList) return;
+    const boxes = Array.from(els.shareSubjectList.querySelectorAll('input[type="checkbox"]'));
+    const allChecked = boxes.length > 0 && boxes.every((b) => b.checked);
+    els.btnToggleAllShare.textContent = allChecked ? 'Kosongkan' : 'Pilih Semua';
+    els.btnToggleAllShare.disabled = boxes.length === 0;
+  }
+
+  function renderShareSubjectOptions() {
+    if (!els.shareSubjectList) return;
+    const existingBoxes = Array.from(els.shareSubjectList.querySelectorAll('input[type="checkbox"]'));
+    const prevKnown = new Set(existingBoxes.map((b) => b.value));
+    const prevChecked = new Set(existingBoxes.filter((b) => b.checked).map((b) => b.value));
+
+    els.shareSubjectList.innerHTML = '';
+    if (!window.SAS_SUBJECTS.length) {
+      els.shareSubjectList.innerHTML = '<span class="builder-empty">Belum ada mapel tersimpan.</span>';
+      updateShareToggleLabel();
+      return;
+    }
+
+    window.SAS_SUBJECTS.forEach((s) => {
+      const qCount = Array.isArray(window.SAS_QUESTIONS[s.id]) ? window.SAS_QUESTIONS[s.id].length : (s.questions?.length || 0);
+      const chip = document.createElement('label');
+      chip.className = 'builder-share-chip';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.value = s.id;
+      cb.checked = prevKnown.has(s.id) ? prevChecked.has(s.id) : true;
+      cb.addEventListener('change', updateShareToggleLabel);
+
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = s.title;
+
+      const countEl = document.createElement('small');
+      countEl.textContent = `${qCount} soal`;
+
+      chip.appendChild(cb);
+      chip.appendChild(titleSpan);
+      chip.appendChild(countEl);
+      els.shareSubjectList.appendChild(chip);
+    });
+
+    updateShareToggleLabel();
+  }
 
   function switchBuilderTab(tabName) {
     currentBuilderTab = tabName === 'code' ? 'code' : 'ai';
@@ -518,6 +788,7 @@ Aturan skema:
     });
     if (els.panelAi) els.panelAi.hidden = currentBuilderTab !== 'ai';
     if (els.panelCode) els.panelCode.hidden = currentBuilderTab !== 'code';
+    if (currentBuilderTab === 'code') renderShareSubjectOptions();
     setDropdownOpen(false);
   }
 
@@ -655,6 +926,7 @@ Aturan skema:
         }
 
         persistCurrentState(validated.meta || undefined);
+        renderShareSubjectOptions();
         const savedSubCount = totalSub || Object.keys(validated.questions).filter((k) => validated.questions[k].length).length;
         els.aiPreviewStatus.className = 'builder-status is-ok';
         els.aiPreviewStatus.innerHTML = `<strong>Berhasil disimpan!</strong> (${savedSubCount} mapel, ${totalTopics} bab materi, ${totalQ} soal tersimpan ke localStorage).`;
@@ -681,6 +953,7 @@ Aturan skema:
         mergeValidatedPayload(validated);
 
         persistCurrentState(validated.meta || undefined);
+        renderShareSubjectOptions();
         const savedSubCount = totalSub || Object.keys(validated.questions).filter((k) => validated.questions[k].length).length;
         els.codeImportStatus.className = 'builder-status is-ok';
         els.codeImportStatus.innerHTML = `<strong>Berhasil bergabung!</strong> Ditambahkan <b>${savedSubCount}</b> mapel, <b>${totalTopics}</b> bab materi, dan <b>${totalQ}</b> soal ke perangkatmu.`;
@@ -691,27 +964,49 @@ Aturan skema:
       }
     });
 
+    els.btnToggleAllShare?.addEventListener('click', () => {
+      if (!els.shareSubjectList) return;
+      const boxes = Array.from(els.shareSubjectList.querySelectorAll('input[type="checkbox"]'));
+      const allChecked = boxes.length > 0 && boxes.every((b) => b.checked);
+      boxes.forEach((b) => { b.checked = !allChecked; });
+      updateShareToggleLabel();
+    });
+
     // Ujian Bareng: Buat Kode dari Ujian Saat Ini
     els.btnGenerateShareCode?.addEventListener('click', async () => {
       try {
         if (!window.SAS_SUBJECTS.length) {
           throw new Error('Belum ada mapel untuk dibagikan. Tambahkan ujian via AI terlebih dahulu.');
         }
+        const selectedIds = els.shareSubjectList
+          ? Array.from(els.shareSubjectList.querySelectorAll('input[type="checkbox"]:checked')).map((b) => b.value)
+          : window.SAS_SUBJECTS.map((s) => s.id);
+        const selectedSet = new Set(selectedIds);
+        const targetSubjects = window.SAS_SUBJECTS.filter((s) => selectedSet.has(s.id));
+        if (!targetSubjects.length) {
+          throw new Error('Pilih minimal 1 mapel yang ingin dibagikan.');
+        }
+        const compactOnly = Boolean(els.shareCompactOnly && els.shareCompactOnly.checked);
+        const targetQuestions = {};
+        targetSubjects.forEach((s) => {
+          targetQuestions[s.id] = window.SAS_QUESTIONS[s.id] || s.questions || [];
+        });
+        const includeAll = targetSubjects.length === window.SAS_SUBJECTS.length;
         const payload = {
-          meta: getCurrentMeta(),
-          subjects: window.SAS_SUBJECTS.map((s) => {
+          meta: includeAll ? getCurrentMeta() : null,
+          subjects: targetSubjects.map((s) => {
             const copy = deepClone(s);
             delete copy.questions;
             return copy;
           }),
-          questions: window.SAS_QUESTIONS
+          questions: targetQuestions
         };
-        const code = await encodeShareCode(payload);
-        const totalQ = Object.values(window.SAS_QUESTIONS).reduce((acc, arr) => acc + (arr?.length || 0), 0);
+        const code = await encodeShareCode(payload, { compactOnly });
+        const totalQ = Object.values(targetQuestions).reduce((acc, arr) => acc + (arr?.length || 0), 0);
         els.shareCodeOutput.value = code;
         els.btnCopyShareCode.disabled = false;
         els.codeExportStatus.className = 'builder-status is-ok';
-        els.codeExportStatus.innerHTML = `<strong>Kode siap dibagikan!</strong> Berisi <b>${window.SAS_SUBJECTS.length}</b> mapel &amp; <b>${totalQ}</b> soal. Klik <b>Salin Kode</b> lalu kirim ke temanmu.`;
+        els.codeExportStatus.innerHTML = `<strong>Kode siap dibagikan!</strong> Berisi <b>${targetSubjects.length}</b> mapel &amp; <b>${totalQ}</b> soal (<b>${code.length.toLocaleString('id-ID')}</b> karakter${compactOnly ? ' · mode super ringkas' : ''}). Klik <b>Salin Kode</b> lalu kirim ke temanmu.`;
       } catch (err) {
         els.codeExportStatus.className = 'builder-status is-err';
         els.codeExportStatus.textContent = err.message;

@@ -497,7 +497,7 @@
             <h3>Gabung / Tambah Ujian dari Kode Teman</h3>
           </div>
           <p class="builder-code-desc">Punya kode ujian bareng dari teman yang sudah bikin soal? Tempel kodenya di bawah untuk langsung menambahkan jadwal, peta materi, dan bank soalnya ke perangkatmu.</p>
-          <textarea id="shareCodeInput" class="builder-textarea builder-code builder-fixed-json" placeholder="Tempel Kode Ujian Bareng di sini (contoh: CBT1....) " data-lenis-prevent></textarea>
+          <textarea id="shareCodeInput" class="builder-textarea builder-code builder-fixed-json" placeholder="Tempel Kode Ujian Bareng di sini (contoh: CBT2.... atau CBT1....)" data-lenis-prevent></textarea>
           <div id="codeImportStatus" class="builder-status" aria-live="polite"></div>
           <button type="button" class="btn-start builder-submit-full" id="btnImportCode">Tambah dari Kode</button>
         </div>
@@ -507,7 +507,18 @@
             <h3>Bagikan Ujianmu ke Teman</h3>
             <button type="button" class="btn-start btn-xs" id="btnGenerateShareCode">Buat Kode Ujian</button>
           </div>
-          <p class="builder-code-desc">Sudah memasukkan ujian dari respon AI? Buat kode di bawah lalu kirim ke temanmu lewat WhatsApp agar mereka bisa ikut ujian bareng dengan jadwal &amp; soal yang sama persis.</p>
+          <p class="builder-code-desc">Sudah memasukkan ujian dari respon AI? Buat kode terkompresi di bawah lalu kirim ke temanmu lewat WhatsApp agar mereka bisa ikut ujian bareng dengan jadwal &amp; soal yang sama persis.</p>
+          <div class="builder-share-options">
+            <div class="builder-share-head">
+              <span>Pilih Mapel yang Dibagikan</span>
+              <button type="button" class="btn-outline btn-xs" id="btnToggleAllShare">Kosongkan</button>
+            </div>
+            <div class="builder-share-list" id="shareSubjectList"></div>
+            <label class="builder-check-row">
+              <input type="checkbox" id="shareCompactOnly">
+              <span>Mode super ringkas (hanya soal &amp; kunci, tanpa peta materi &amp; pembahasan)</span>
+            </label>
+          </div>
           <div class="builder-prompt-wrap">
             <div class="builder-prompt-head">
               <span>Kode Ujian Bareng Milikmu</span>
